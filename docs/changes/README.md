@@ -33,6 +33,24 @@ Prefer, in order:
 
 ## Index
 
+- [2026-11-30-northstar-practice-page.md](2026-11-30-northstar-practice-page.md) — short `/northstar` page that opens the Melapress practice site in the public Playground through a `blueprint-url` link (VID-84).
+- [2026-11-25-shared-wordpress-org-artwork-check.md](2026-11-25-shared-wordpress-org-artwork-check.md) — plugin and theme directories share one artwork check, each naming its own image host; no behaviour change (TOOLS-422).
+- [2026-11-24-design-report-review-fixes.md](2026-11-24-design-report-review-fixes.md) — visible layout notes, honest 99% boundary scores, and unclipped slider endpoints (TOOLS-457).
+- [2026-11-24-design-report-look.md](2026-11-24-design-report-look.md) — approved offline results-page layout, saved display states, plain-word notes and public-fixture comparison evidence (TOOLS-450).
+
+- [2026-11-23-preserve-licence-list-on-read-error.md](2026-11-23-preserve-licence-list-on-read-error.md) — license metadata read failures keep previous state, warn clearly and pause launch instead of skipping saved keys (TOOLS-438).
+
+- [2026-11-23-preserve-unreadable-saved-lists.md](2026-11-23-preserve-unreadable-saved-lists.md) — unreadable recipe/history lists stay intact with notices; history writes only on explicit mutations (TOOLS-437).
+
+- [2026-11-23-gutenberg-design-test.md](2026-11-23-gutenberg-design-test.md) — signed-in Codex rebuilds a fixed native Gutenberg sample, captures desktop/phone comparisons and runs both real testers in a standalone private report.
+
+- [2026-11-23-launch-cancels-waiting-recipe.md](2026-11-23-launch-cancels-waiting-recipe.md) — newer launches cancel deferred saved-row actions; explicit fallback and fresh-save behavior checks (TOOLS-374).
+- [2026-11-23-recipe-id-actions.md](2026-11-23-recipe-id-actions.md) — all saved-row actions follow pending renames; external replacement and clearing cannot redirect old actions (TOOLS-374).
+- [2026-11-23-recipe-edit-sessions.md](2026-11-23-recipe-edit-sessions.md) — imports start separate edits; pending renames follow the last saved ID (TOOLS-374).
+- [2026-11-23-delayed-recipe-save-keeps-edit.md](2026-11-23-delayed-recipe-save-keeps-edit.md) — deferred saves and removals preserve the current edit and rename identity (TOOLS-374).
+- [2026-11-23-land-recipe-tabs-fix.md](2026-11-23-land-recipe-tabs-fix.md) — saved-recipe reconciliation rebased beside dev's shared ZIP queue (TOOLS-374).
+- [2026-11-19-recipe-tabs-and-picker-batches.md](2026-11-19-recipe-tabs-and-picker-batches.md) — original recipe and picker regression evidence, superseded by the November 23 records (TOOLS-374).
+- [2026-11-23-private-runner-proof.md](2026-11-23-private-runner-proof.md) — on-demand headless runner, private reports and genuine Query Monitor/free Code Profiler go/no-go proof (TOOLS-411).
 - [2026-11-22-mid-width-upload-control.md](2026-11-22-mid-width-upload-control.md) — saved upload labels stay icon-only below 1041 px; installed plugins with follow-up problems retain an accurate headline (TOOLS-403).
 - [2026-11-22-release-review-fixes.md](2026-11-22-release-review-fixes.md) — shared ZIP queue, compact upload states, preserved external tester selections, accurate post-install failures, and saved-site boot diagnosis (TOOLS-403).
 - [2026-11-22-playground-3-1-65-and-daily-check.md](2026-11-22-playground-3-1-65-and-daily-check.md) — Playground 3.1.65 pins, daily scheduler investigation, and hosted plugin/tester acceptance (TOOLS-403).

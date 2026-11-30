@@ -53,13 +53,8 @@ import {
 import { fetchFeaturedWordPressOrgPlugins, searchWordPressOrgPlugins } from './lib/wordpress-org-plugins'
 import { searchWordPressOrgThemes } from './lib/wordpress-org-themes'
 import { fetchGitHubRepositoryStars } from './lib/github-repository'
-import {
-  parseSavedRecipes,
-  replaceSavedRecipe,
-  SAVED_RECIPES_KEY,
-  serializeSavedRecipes,
-  upsertSavedRecipe,
-} from './lib/saved-recipes'
+import { SAVED_RECIPES_KEY, SAVED_RECIPES_READ_ERROR } from './lib/saved-recipes'
+import { createRecipeLibrary } from './lib/recipe-library'
 import {
   forgetPluginRecency,
   markPluginSelected,
@@ -70,9 +65,9 @@ import {
 } from './lib/plugin-preferences'
 import {
   appendSpinup,
-  parseSpinupHistory,
-  serializeSpinupHistory,
-  SPINUP_HISTORY_KEY,
+  readSpinupHistory,
+  SPINUP_HISTORY_READ_ERROR,
+  updateSpinupHistory,
 } from './lib/spinup-history'
 import {
   migrateStorageDefault,
@@ -155,7 +150,86 @@ const DRAFT_KEY = 'private-playground-launcher:draft'
 const PERSISTED_SITES_KEY = persistedSitesKey(PLAYGROUND_ORIGIN)
 const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-storage-default-v1'
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
+const LICENSE_LIST_READ_ERROR = 'Saved license keys could not be read. Launch is paused for setups with uploaded plugins so saved keys are not skipped.'
+const LICENSE_LIST_RETRY_ERROR = 'Saved license keys still could not be read. Launch is paused for setups with uploaded plugins so saved keys are not skipped.'
+const LICENSE_READ_TIMEOUT_MS = 10000
 const CHANGELOG_ENTRIES = [
+  {
+    version: '0.14.1',
+    date: 'November 30, 2026',
+    title: 'Practice logins stay as they are',
+    summary: 'The logins on play.techies.tools/northstar are easier to copy and are never translated.',
+    changes: [
+      'A browser translating the page leaves the usernames and passwords exactly as written.',
+      'One tap selects the whole login on older Safari too, without the column name.',
+      'Screen readers on Safari hear the four challenges as a numbered list again.',
+    ],
+  },
+  {
+    version: '0.14.0',
+    date: 'November 30, 2026',
+    title: 'One link to the Melapress practice site',
+    summary: 'play.techies.tools/northstar opens the free Northstar Computer Repair practice site from the Melapress videos.',
+    changes: [
+      'One button opens the practice site in the public WordPress Playground, with nothing to install and no sign-up.',
+      'The page lists the four challenges, how to start one, the practice logins and where the site\'s emails go.',
+    ],
+  },
+  {
+    version: '0.13.8',
+    date: 'November 24, 2026',
+    title: 'More accurate design comparisons',
+    summary: 'Local design reports keep visible layout problems visible and comparison handles easy to grab.',
+    changes: [
+      'Margin, sizing and phone-layout problems no longer appear as invisible notes.',
+      'Picture scores below the 99% pass mark no longer round up to 99%.',
+      'The comparison handle and its keyboard focus ring stay fully visible at both ends of the slider.',
+    ],
+  },
+  {
+    version: '0.13.7',
+    date: 'November 24, 2026',
+    title: 'Clearer design test results',
+    summary: 'Local design reports now lead with the result, picture comparison, and the run in numbers.',
+    changes: [
+      'Compare the original and Gutenberg copy with a slider or side by side, on desktop and phone.',
+      'See plain-word differences, page speed, plugin timings, and block totals in a report that follows your light or dark setting.',
+      'Saved reports include their fonts and work offline, with reduced motion respected.',
+    ],
+  },
+  {
+    version: '0.13.6',
+    date: 'November 23, 2026',
+    title: 'License read errors keep your list and pause launch',
+    summary: 'If Playground cannot read saved license keys, it keeps the list and warns instead of launching without them.',
+    changes: [
+      'A read error keeps the previously loaded license list instead of hiding saved keys.',
+      'A clear error notice with a Try again action appears, and launch pauses for setups with uploaded plugins while saved license keys cannot be read, so launches do not silently skip saved keys.',
+      'Dropping a plugin into an open site while saved license keys cannot be read installs the plugin, fills no key, and warns you to copy the key from Licenses or restart.',
+    ],
+  },
+  {
+    version: '0.13.5',
+    date: 'November 23, 2026',
+    title: 'Damaged saved lists stay in your browser',
+    summary: 'Unreadable recipes and past spin-ups show a notice and keep their stored data.',
+    changes: [
+      'Opening Playground no longer rewrites launch history. Unreadable saved lists stay untouched, including when saving or importing a recipe or recording a launch.',
+      'A short notice distinguishes an unreadable saved list from an empty one. Valid entries in readable lists still load when an individual entry is invalid.',
+      'Older past spin-ups without an ID can still be removed in one click.',
+    ],
+  },
+  {
+    version: '0.13.4',
+    date: 'November 23, 2026',
+    title: 'Recipe saves keep changes from other tabs',
+    summary: 'Saving or removing a recipe uses the latest library, so another open tab cannot erase newer recipes.',
+    changes: [
+      'Recipe saves, renames and removals read the current browser library before writing. Other open tabs refresh their lists automatically.',
+      'A save that finishes late keeps your current edit. Opening, editing, starting or removing a recipe follows a pending rename. Imports keep their own identity, and changes made in another tab are protected.',
+      'A newer launch cancels a saved recipe start or selection that was waiting for a save.',
+    ],
+  },
   {
     version: '0.13.3',
     date: 'November 22, 2026',
@@ -825,7 +899,7 @@ function SavedRecipeRow({ record, active, editing, missingCount, keyCounts, star
               <span className="font-medium">{record.recipe.name}</span>
               <span className="text-neutral-600"> — {packageSummary}, WP {record.recipe.wordpress}, PHP {record.recipe.php}</span>
               {missingCount > 0 && <span className="text-amber-700"> — {missingCount} local ZIP{missingCount === 1 ? '' : 's'} missing</span>}
-              {keyCounts.total > 0 && (keyCounts.saved === keyCounts.total
+              {keyCounts.total > 0 && keyCounts.saved !== null && (keyCounts.saved === keyCounts.total
                 ? <span className="text-teal-700"> — keys ready</span>
                 : <span className="text-neutral-500"> — {keyCounts.total - keyCounts.saved} key{keyCounts.total - keyCounts.saved === 1 ? '' : 's'} missing</span>)}
             </span>
@@ -843,7 +917,7 @@ function SavedRecipeRow({ record, active, editing, missingCount, keyCounts, star
         <button
           type="button"
           aria-label={`Remove ${record.recipe.name} from saved recipes`}
-          onClick={() => onRemove(record.id)}
+          onClick={() => onRemove(record.id, record)}
           className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-red-700 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100"
         >
           <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
@@ -1613,7 +1687,7 @@ function KeyPlusIcon() {
   )
 }
 
-function PluginRow({ plugin, selected, installResult, keySaved, addingKey, onToggle, onReplace, onRemove, onAddKey, onCancelKey, onKeySaved, onKeysChanged }) {
+function PluginRow({ plugin, selected, installResult, keysLoaded = true, keySaved, addingKey, onToggle, onReplace, onRemove, onAddKey, onCancelKey, onKeySaved, onKeysChanged }) {
   const size = `${(plugin.size / 1024 / 1024).toFixed(1)} MB`
   const versionHint = plugin.versionHint || extractVersionHint(plugin.filename)
   const packageDetails = [versionHint && `version ${versionHint}`, size, 'stored only in this browser'].filter(Boolean).join(', ')
@@ -1631,7 +1705,7 @@ function PluginRow({ plugin, selected, installResult, keySaved, addingKey, onTog
         />
         {installResult && <p role="status" className={`text-pretty text-sm/6 ${installResult.status === 'active' ? 'text-teal-800' : 'text-red-700'}`}>{installResult.message}</p>}
       </div>
-      {!keySaved && !addingKey && (
+      {keysLoaded && !keySaved && !addingKey && (
         <button
           id={`add-key-button-${plugin.id}`}
           type="button"
@@ -1715,7 +1789,7 @@ function ThemeRow({ theme, selected, onSelect, onReplace, onRemove }) {
   )
 }
 
-function LaunchSummary({ recipe, selectedPackageLabel, selectedPluginLabels, keyCounts, checks, status, launchReady, error, onLaunch }) {
+function LaunchSummary({ recipe, selectedPackageLabel, selectedPluginLabels, keyCounts, checks, status, launchReady, error, licenseError = '', onLaunch }) {
   const stages = [
     ['Preparing WordPress', status.step > 0],
     ['Installing selected packages', status.step > 1],
@@ -1743,7 +1817,11 @@ function LaunchSummary({ recipe, selectedPackageLabel, selectedPluginLabels, key
           {keyCounts.total > 0 && (
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
               <dt className="shrink-0 font-medium text-neutral-900">Licenses</dt>
-              <dd className="flex-1 min-w-[min(100%,8rem)] text-right text-neutral-600 [overflow-wrap:anywhere]">{keyCounts.saved} of {keyCounts.total} keys saved</dd>
+              <dd className="flex-1 min-w-[min(100%,8rem)] text-right text-neutral-600 [overflow-wrap:anywhere]">
+                {keyCounts.saved === null
+                  ? (licenseError ? <span className="text-red-700">Could not be read</span> : 'Checking…')
+                  : `${keyCounts.saved} of ${keyCounts.total} keys saved`}
+              </dd>
             </div>
           )}
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -1785,7 +1863,12 @@ function LaunchSummary({ recipe, selectedPackageLabel, selectedPluginLabels, key
         </ol>
       )}
 
-      {error && <p role="alert" className="mx-6 mb-5 rounded-lg bg-red-50 p-3 text-base/7 text-red-800 ring-1 ring-red-700/15 sm:text-sm/6">{error}</p>}
+      {(error || licenseError) && (
+        <div role="alert" className="mx-6 mb-5 grid gap-2 rounded-lg bg-red-50 p-3 text-base/7 text-red-800 ring-1 ring-red-700/15 sm:text-sm/6">
+          {error && <p>{error}</p>}
+          {licenseError && licenseError !== error && <p>{licenseError}</p>}
+        </div>
+      )}
 
       <div className="grid gap-3 px-6 pb-6 text-base/7 sm:text-sm/6">
         <div className="flex items-start gap-2">
@@ -1937,15 +2020,20 @@ export default function App() {
     localStorage.setItem(STORAGE_DEFAULT_MIGRATION_KEY, '1')
     return migratedRecipe
   })
-  const [savedRecipes, setSavedRecipes] = useState(() => {
-    return parseSavedRecipes(localStorage.getItem(SAVED_RECIPES_KEY))
-  })
-  const [spinupHistory, setSpinupHistory] = useState(() => parseSpinupHistory(localStorage.getItem(SPINUP_HISTORY_KEY)))
+  const recipeLibraryRef = useRef(null)
+  recipeLibraryRef.current ??= createRecipeLibrary(localStorage)
+  const [savedRecipeStorage, setSavedRecipeStorage] = useState(() => recipeLibraryRef.current.read())
+  const savedRecipes = savedRecipeStorage.records
+  const [historyStorage, setHistoryStorage] = useState(() => readSpinupHistory(localStorage))
+  const spinupHistory = historyStorage.records
+  const historyUnreadable = historyStorage.error === SPINUP_HISTORY_READ_ERROR
   const [selectionMode, setSelectionMode] = useState(() => savedRecipes.length ? 'recipes' : 'plugins')
   const [activeSavedId, setActiveSavedId] = useState(() => (
     savedRecipes.find((record) => JSON.stringify(record.recipe) === JSON.stringify(recipe))?.id || ''
   ))
   const [editingSavedId, setEditingSavedId] = useState('')
+  const recipeEditRef = useRef(0)
+  const recipeSessionRef = useRef({ entry: { id: '' } })
   const [activeSpinupId, setActiveSpinupId] = useState('')
   const [replacementPluginId, setReplacementPluginId] = useState('')
   const [replacementThemeId, setReplacementThemeId] = useState('')
@@ -1958,7 +2046,16 @@ export default function App() {
   const [error, setError] = useState('')
   const [wordpressVersionOptions, setWordPressVersionOptions] = useState(WORDPRESS_VERSION_FALLBACK_OPTIONS)
   // null until the vault's key list has been read, so a launch never misses saved keys.
-  const [licenseRecords, setLicenseRecords] = useState(null)
+  const [licenseStorage, setLicenseStorage] = useState({ records: null, error: '', loading: true })
+  const licenseStorageRef = useRef(licenseStorage)
+  const licenseRecords = licenseStorage.records
+  const licenseRecordsError = licenseStorage.error
+  const licenseListUnavailable = (current = licenseStorage) => current.records === null || Boolean(current.error) || current.loading
+  const keysBlockLaunch = (candidate, current = licenseStorage) => Boolean(candidate?.plugins?.length) && licenseListUnavailable(current)
+  const licenseReadIdRef = useRef(0)
+  const retryLicenseButtonRef = useRef(null)
+  const activeSetupTabRef = useRef(null)
+  const launchRef = useRef(null)
   const [addingKeyFor, setAddingKeyFor] = useState('')
   const [unlockPending, setUnlockPending] = useState(false)
   const unlockResolveRef = useRef(null)
@@ -1993,7 +2090,7 @@ export default function App() {
   const savedKeyPackages = useMemo(() => packagesWithSavedKeys(licenseRecords || []), [licenseRecords])
   const keyCountsFor = (candidate) => ({
     total: candidate.plugins.length,
-    saved: candidate.plugins.filter((id) => savedKeyPackages.has(`plugin:${id}`)).length,
+    saved: licenseRecords === null ? null : candidate.plugins.filter((id) => savedKeyPackages.has(`plugin:${id}`)).length,
   })
   const activeChecks = useMemo(() => checksInSetup(recipe), [recipe])
   const fillResults = useMemo(() => new Map(licenseFill.map((result) => [result.vaultId, result])), [licenseFill])
@@ -2048,8 +2145,36 @@ export default function App() {
     refreshLicenseRecords()
   }, [])
 
-  function refreshLicenseRecords() {
-    listLicenseMetadata().then(setLicenseRecords).catch(() => setLicenseRecords([]))
+  function refreshLicenseRecords({ retry = false } = {}) {
+    const readId = licenseReadIdRef.current + 1
+    licenseReadIdRef.current = readId
+    const applyLicenseStorage = (update) => {
+      const next = typeof update === 'function' ? update(licenseStorageRef.current) : update
+      licenseStorageRef.current = next
+      setLicenseStorage(next)
+    }
+    const failMessage = retry ? LICENSE_LIST_RETRY_ERROR : LICENSE_LIST_READ_ERROR
+    applyLicenseStorage((current) => ({ ...current, loading: true }))
+    const timer = setTimeout(() => {
+      if (readId !== licenseReadIdRef.current) return
+      licenseReadIdRef.current += 1
+      applyLicenseStorage((current) => ({ ...current, error: failMessage, loading: false }))
+    }, LICENSE_READ_TIMEOUT_MS)
+    return listLicenseMetadata()
+      .then((records) => {
+        clearTimeout(timer)
+        if (readId !== licenseReadIdRef.current) return null
+        const hadRetryFocus = typeof document !== 'undefined' && retryLicenseButtonRef.current && document.activeElement === retryLicenseButtonRef.current
+        applyLicenseStorage({ records, error: '', loading: false })
+        if (hadRetryFocus) window.requestAnimationFrame(() => activeSetupTabRef.current?.focus())
+        return records
+      })
+      .catch(() => {
+        clearTimeout(timer)
+        if (readId !== licenseReadIdRef.current) return null
+        applyLicenseStorage((current) => ({ ...current, error: failMessage, loading: false }))
+        return null
+      })
   }
 
   useEffect(() => {
@@ -2134,12 +2259,9 @@ export default function App() {
   }, [recipe])
 
   useEffect(() => {
-    localStorage.setItem(SAVED_RECIPES_KEY, serializeSavedRecipes(savedRecipes))
-  }, [savedRecipes])
-
-  useEffect(() => {
-    localStorage.setItem(SPINUP_HISTORY_KEY, serializeSpinupHistory(spinupHistory))
-  }, [spinupHistory])
+    window.addEventListener('storage', refreshSavedRecipes)
+    return () => window.removeEventListener('storage', refreshSavedRecipes)
+  }, [])
 
   useEffect(() => {
     localStorage.setItem(PLUGIN_RECENCY_KEY, JSON.stringify(pluginRecency))
@@ -2162,28 +2284,63 @@ export default function App() {
   }, [recipe.storage, showPlayground, status.running])
 
   function updateRecipe(patch) {
+    recipeEditRef.current += 1
     setActiveSavedId('')
     setActiveSpinupId('')
     setRecipe((current) => ({ ...current, ...patch }))
   }
 
-  function saveRecipeToLibrary(candidate, replaceId = '') {
+  function applySavedRecipes(records, error = '') {
+    setSavedRecipeStorage({ records, error })
+    const ids = new Set(records.map((record) => record.id))
+    setActiveSavedId((id) => ids.has(id) ? id : '')
+    setEditingSavedId((id) => ids.has(id) ? id : '')
+    const entry = recipeSessionRef.current.entry
+    if (recipeLibraryRef.current.isRemoved(entry) || (entry.id && !ids.has(entry.id))) {
+      recipeSessionRef.current = { entry: { id: '' } }
+      setEditingSavedId('')
+    }
+  }
+
+  function reloadSavedRecipes() {
+    const { records, error } = recipeLibraryRef.current.read()
+    applySavedRecipes(records, error)
+  }
+
+  async function refreshSavedRecipes(event) {
+    if (event.storageArea !== localStorage || (event.key !== SAVED_RECIPES_KEY && event.key !== null)) return
+    try {
+      applySavedRecipes(await recipeLibraryRef.current.refresh(event.key === null))
+    } catch {
+      reloadSavedRecipes()
+    }
+  }
+
+  async function saveRecipeToLibrary(candidate, replaceId = '', session = { entry: { id: replaceId } }) {
+    const edit = recipeEditRef.current
     const safeRecipe = validateRecipe(candidate)
     const id = normalizePluginId(safeRecipe.name) || 'recipe'
-    setSavedRecipes((current) => replaceId
-      ? replaceSavedRecipe(current, replaceId, safeRecipe)
-      : upsertSavedRecipe(current, safeRecipe))
+    const records = await recipeLibraryRef.current.save(safeRecipe, session.entry)
+    applySavedRecipes(records)
+    if (recipeSessionRef.current !== session) return
+    if (recipeEditRef.current !== edit) {
+      setEditingSavedId(session.entry.id)
+      return
+    }
+    recipeEditRef.current += 1
+    recipeSessionRef.current = { entry: { id: '' } }
     setActiveSavedId(id)
     setEditingSavedId('')
     setSelectionMode('recipes')
   }
 
-  function handleSaveRecipe() {
+  async function handleSaveRecipe() {
     try {
       setError('')
-      saveRecipeToLibrary(recipe, editingSavedId)
+      await saveRecipeToLibrary(recipe, editingSavedId, recipeSessionRef.current)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Review the recipe settings before saving.')
+      reloadSavedRecipes()
+      setError(caught.message === SAVED_RECIPES_READ_ERROR ? 'Recipe not saved. Saved recipes could not be read.' : caught instanceof Error ? caught.message : 'Review the recipe settings before saving.')
     }
   }
 
@@ -2226,11 +2383,13 @@ export default function App() {
         if (type === 'theme') {
           themeCount += 1
           setThemeRecency((current) => markPluginSelected(current, id))
+          recipeEditRef.current += 1
           setRecipe((current) => validateRecipe({ ...current, theme: id, repositoryTheme: '' }))
         } else {
           pluginCount += 1
           uploadedPlugins.push(record)
           setPluginRecency((current) => markPluginSelected(current, id))
+          recipeEditRef.current += 1
           setRecipe((current) => validateRecipe(selectUploadedPlugin(current, id)))
         }
       } catch (caught) {
@@ -2263,6 +2422,7 @@ export default function App() {
     const outcome = { failures: [], problems: [] }
     const { failures, problems } = outcome
     let installedCount = 0
+    let licenseNoticeAdded = false
     if (!client || client !== clientRef.current || launchId !== launchIdRef.current) return outcome
     const isCurrent = () => launchId === launchIdRef.current && client === clientRef.current
     for (const [index, plugin] of uploadedPlugins.entries()) {
@@ -2291,7 +2451,17 @@ export default function App() {
           if (!isCurrent()) return outcome
         }
         const folders = new Map(result.folder ? [[plugin.id, result.folder]] : [])
-        if (savedKeyPackages.has(`plugin:${plugin.id}`) && isVaultSessionUnlocked()) {
+        const currentLicenses = licenseStorageRef.current
+        const liveLicenseUnavailable = licenseListUnavailable(currentLicenses)
+        const liveSavedKeyPackages = liveLicenseUnavailable ? new Set() : packagesWithSavedKeys(currentLicenses.records || [])
+        if (liveLicenseUnavailable) {
+          if (!licenseNoticeAdded) {
+            licenseNoticeAdded = true
+            problems.push(currentLicenses.loading && !currentLicenses.error
+              ? 'Saved license keys are still loading, so no saved key was filled in. Copy the key from Licenses and activate it in WordPress, or start the setup again.'
+              : 'Saved license keys could not be read, so no saved key was filled in. Copy the key from Licenses and activate it in WordPress, or start the setup again.')
+          }
+        } else if (liveSavedKeyPackages.has(`plugin:${plugin.id}`) && isVaultSessionUnlocked()) {
           const filled = await fillSavedLicenseKeys({
             client, getVaultKey: getVaultSessionKey, readKeys: readLicenseKeysForPackages,
             packages: [{ id: plugin.id, vaultId: `plugin:${plugin.id}`, label: plugin.label }],
@@ -2307,13 +2477,15 @@ export default function App() {
           if (!isCurrent()) return outcome
           let needed = [plugin.id]
           let active = []
-          try {
-            const licenses = await readFreemiusLicenses({ client, signal: launchAbortRef.current?.signal })
-            const state = uploadedPluginLicenses(plugin.id, savedKeyPackages, licenses, folders)
-            needed = state.needed
-            active = state.active
-          } catch {
-            // Unknown licence state keeps checks waiting for activation.
+          if (!liveLicenseUnavailable) {
+            try {
+              const licenses = await readFreemiusLicenses({ client, signal: launchAbortRef.current?.signal })
+              const state = uploadedPluginLicenses(plugin.id, liveSavedKeyPackages, licenses, folders)
+              needed = state.needed
+              active = state.active
+            } catch {
+              // Unknown licence state keeps checks waiting for activation.
+            }
           }
           if (!isCurrent()) return outcome
           setLicensedPackageIds((current) => [...current.filter((id) => id !== plugin.id && launchedRecipeRef.current.plugins.includes(id)), ...needed])
@@ -2403,32 +2575,59 @@ export default function App() {
       const imported = validateRecipe(JSON.parse(await event.target.files[0].text()))
       const warning = externalSetupMessage(imported)
       if (warning && !window.confirm(`${warning}\n\nImport this recipe?`)) return
+      recipeEditRef.current += 1
+      recipeSessionRef.current = { entry: { id: '' } }
+      setEditingSavedId('')
+      setActiveSavedId('')
+      setActiveSpinupId('')
       setRecipe(imported)
-      saveRecipeToLibrary(imported)
+      await saveRecipeToLibrary(imported, '', recipeSessionRef.current)
     } catch (caught) {
-      setError(caught.message)
+      if (caught.message === SAVED_RECIPES_READ_ERROR) reloadSavedRecipes()
+      setError(caught.message === SAVED_RECIPES_READ_ERROR ? 'Recipe not saved. Saved recipes could not be read.' : caught.message)
     } finally {
       event.target.value = ''
     }
   }
 
+  async function loadSavedRecipe(record, editing = false) {
+    const request = ++recipeEditRef.current
+    const launchId = launchIdRef.current
+    try {
+      const resolved = await recipeLibraryRef.current.resolve(record)
+      applySavedRecipes(resolved.records)
+      if (recipeEditRef.current !== request || launchIdRef.current !== launchId || !resolved.record) return null
+      recipeSessionRef.current = { entry: editing ? recipeLibraryRef.current.identity(resolved.record) : { id: '' } }
+      setRecipe(validateRecipe(resolved.record.recipe))
+      setActiveSavedId(resolved.record.id)
+      setEditingSavedId(editing ? resolved.record.id : '')
+      setActiveSpinupId('')
+      return resolved.record
+    } catch (caught) {
+      setError(caught.message)
+      return null
+    }
+  }
+
   function chooseSavedRecipe(record) {
-    setRecipe(validateRecipe(record.recipe))
-    setActiveSavedId(record.id)
-    setEditingSavedId('')
-    setActiveSpinupId('')
+    return loadSavedRecipe(record)
   }
 
   function editSavedRecipe(record) {
-    setRecipe(validateRecipe(record.recipe))
-    setActiveSavedId(record.id)
-    setEditingSavedId(record.id)
-    setActiveSpinupId('')
+    return loadSavedRecipe(record, true)
   }
 
-  function startSavedRecipe(record) {
-    chooseSavedRecipe(record)
-    launch(validateRecipe(record.recipe))
+  function stopEditingRecipe() {
+    recipeEditRef.current += 1
+    recipeSessionRef.current = { entry: { id: '' } }
+    setEditingSavedId('')
+  }
+
+  async function startSavedRecipe(record) {
+    const request = recipeEditRef.current + 1
+    const launchId = launchIdRef.current
+    const selected = await chooseSavedRecipe(record)
+    if (selected && recipeEditRef.current === request && launchIdRef.current === launchId) launchRef.current(validateRecipe(selected.recipe))
   }
 
   function addCheck(check) {
@@ -2562,21 +2761,36 @@ export default function App() {
   }
 
   function chooseSpinup(record) {
+    recipeEditRef.current += 1
+    recipeSessionRef.current = { entry: { id: '' } }
     setRecipe(validateRecipe(record.recipe))
     setActiveSavedId('')
     setEditingSavedId('')
     setActiveSpinupId(record.id)
   }
 
-  function removeSavedRecipe(id) {
-    setSavedRecipes((current) => current.filter((record) => record.id !== id))
-    if (activeSavedId === id) setActiveSavedId('')
-    if (editingSavedId === id) setEditingSavedId('')
+  async function removeSavedRecipe(id, record = { id }) {
+    try {
+      applySavedRecipes(await recipeLibraryRef.current.remove(record))
+    } catch (caught) {
+      reloadSavedRecipes()
+      setError(caught.message === SAVED_RECIPES_READ_ERROR ? 'Recipe not removed. Saved recipes could not be read.' : caught.message)
+    }
   }
 
   function removeSpinup(id) {
-    setSpinupHistory((current) => current.filter((record) => record.id !== id))
-    if (activeSpinupId === id) setActiveSpinupId('')
+    if (saveSpinupHistory((current) => current.filter((record) => record.id !== id)) && activeSpinupId === id) setActiveSpinupId('')
+  }
+
+  function saveSpinupHistory(update) {
+    try {
+      const records = updateSpinupHistory(localStorage, update)
+      setHistoryStorage({ records, error: '' })
+      return true
+    } catch (caught) {
+      setHistoryStorage((current) => ({ ...current, error: caught.message === SPINUP_HISTORY_READ_ERROR ? SPINUP_HISTORY_READ_ERROR : 'Past spin-ups could not be saved. Stored data was kept.' }))
+      return false
+    }
   }
 
   function replacePluginZip(id) {
@@ -2668,7 +2882,8 @@ export default function App() {
   }
 
   async function launch(candidate = recipe) {
-    if (licenseRecords === null) return
+    const currentLicenses = licenseStorageRef.current
+    if (keysBlockLaunch(candidate, currentLicenses)) return
     const missingPlugins = candidate.plugins.filter((id) => !plugins.some((plugin) => plugin.id === id))
     if (missingPlugins.length) {
       setError(`Import the missing ZIP${missingPlugins.length === 1 ? '' : 's'} first: ${missingPlugins.join(', ')}`)
@@ -2707,7 +2922,8 @@ export default function App() {
     launchAbortRef.current?.abort()
     const launchAbort = new AbortController()
     launchAbortRef.current = launchAbort
-    let keyPackageIds = launchedRecipe.plugins.filter((id) => savedKeyPackages.has(`plugin:${id}`))
+    const currentSavedKeyPackages = packagesWithSavedKeys(currentLicenses.records || [])
+    let keyPackageIds = launchedRecipe.plugins.filter((id) => currentSavedKeyPackages.has(`plugin:${id}`))
     // Captured before a skip: a skipped unlock leaves these licenses inactive, and the
     // checks wait for them.
     const neededLicenseIds = keyPackageIds
@@ -2922,7 +3138,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
       const historyRecipe = launchedRecipe.wordpress === 'latest'
         ? { ...launchedRecipe, wordpress: launchedWordPressVersion }
         : launchedRecipe
-      setSpinupHistory((current) => appendSpinup(current, { recipe: historyRecipe, plugins: installedPlugins, theme: installedTheme }))
+      saveSpinupHistory((current) => appendSpinup(current, { recipe: historyRecipe, plugins: installedPlugins, theme: installedTheme }))
       if (checksInSetup(launchedRecipe).length) {
         watchPages(client)
         if (checksGate(checksLicenseIds, licenseResults, siteActiveIds).ready) runChecks(client, { auto: true })
@@ -2939,6 +3155,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
       setStatus((current) => ({ ...current, running: false }))
     }
   }
+  launchRef.current = launch
 
   async function exportSiteSnapshot() {
     if (!clientRef.current) return
@@ -3100,15 +3317,17 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
 
                 <div role="tablist" aria-label="Setup source" className="flex max-w-full gap-1 overflow-x-auto border-b border-neutral-950/10 pt-5">
                   <button
+                    ref={selectionMode === 'recipes' ? activeSetupTabRef : undefined}
                     type="button"
                     role="tab"
                     aria-selected={selectionMode === 'recipes'}
                     onClick={() => setSelectionMode('recipes')}
                     className={`shrink-0 rounded-t-lg px-3 py-2 text-sm/5 font-medium focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 ${selectionMode === 'recipes' ? 'bg-neutral-200/70 text-neutral-950' : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950'}`}
                   >
-                    Saved recipes ({savedRecipes.length})
+                    Saved recipes{savedRecipeStorage.error ? '' : ` (${savedRecipes.length})`}
                   </button>
                   <button
+                    ref={selectionMode === 'plugins' ? activeSetupTabRef : undefined}
                     type="button"
                     role="tab"
                     aria-selected={selectionMode === 'plugins'}
@@ -3118,6 +3337,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                     Choose plugins ({selectedCount} selected)
                   </button>
                   <button
+                    ref={selectionMode === 'themes' ? activeSetupTabRef : undefined}
                     type="button"
                     role="tab"
                     aria-selected={selectionMode === 'themes'}
@@ -3127,19 +3347,39 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                     Choose themes ({recipe.theme || recipe.repositoryTheme ? 1 : 0} selected)
                   </button>
                   <button
+                    ref={selectionMode === 'history' ? activeSetupTabRef : undefined}
                     type="button"
                     role="tab"
                     aria-selected={selectionMode === 'history'}
                     onClick={() => setSelectionMode('history')}
                     className={`shrink-0 rounded-t-lg px-3 py-2 text-sm/5 font-medium focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 ${selectionMode === 'history' ? 'bg-neutral-200/70 text-neutral-950' : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950'}`}
                   >
-                    Past spin-ups ({spinupHistory.length})
+                    Past spin-ups{historyUnreadable ? '' : ` (${spinupHistory.length})`}
                   </button>
+                </div>
+
+                <div role="status" className="grid gap-1 [padding-block-start:--spacing(3)] text-pretty text-base/7 text-amber-700 empty:hidden sm:text-sm/6">
+                  {savedRecipeStorage.error && <p>{savedRecipeStorage.error}</p>}
+                  {historyStorage.error && <p>{historyStorage.error}</p>}
+                  {licenseRecordsError && (
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-red-700">
+                      <span>{licenseRecordsError}</span>
+                      <button
+                        ref={retryLicenseButtonRef}
+                        type="button"
+                        aria-disabled={licenseStorage.loading}
+                        onClick={() => { if (!licenseStorage.loading) refreshLicenseRecords({ retry: true }) }}
+                        className="inline-flex shrink-0 items-center rounded-lg bg-white px-2.5 py-1 text-sm/5 font-medium text-neutral-800 ring-1 ring-neutral-950/10 any-pointer-coarse:min-h-11 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                      >
+                        {licenseStorage.loading ? 'Retrying…' : 'Try again'}
+                      </button>
+                    </p>
+                  )}
                 </div>
 
                 {selectionMode === 'recipes' ? (
                   <div className="pt-5">
-                    {savedRecipes.length ? (
+                    {savedRecipeStorage.error ? null : savedRecipes.length ? (
                       <div className="rounded-[min(1vw,var(--radius-xl))] bg-white p-4 ring-1 ring-neutral-950/8">
                         {savedRecipes.map((record) => (
                           <SavedRecipeRow
@@ -3149,7 +3389,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                             editing={editingSavedId === record.id}
                             missingCount={record.recipe.plugins.filter((id) => !plugins.some((plugin) => plugin.id === id)).length + (record.recipe.theme && !themes.some((theme) => theme.id === record.recipe.theme) ? 1 : 0)}
                             keyCounts={keyCountsFor(record.recipe)}
-                            starting={status.running || licenseRecords === null}
+                            starting={status.running || keysBlockLaunch(record.recipe)}
                             onChoose={chooseSavedRecipe}
                             onStart={startSavedRecipe}
                             onEdit={editSavedRecipe}
@@ -3175,7 +3415,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                   </div>
                 ) : selectionMode === 'history' ? (
                   <div className="pt-5">
-                    {spinupHistory.length ? (
+                    {historyUnreadable && !spinupHistory.length ? null : spinupHistory.length ? (
                       <div className="grid gap-1 rounded-[min(1vw,var(--radius-xl))] bg-white p-2 ring-1 ring-neutral-950/8">
                         {spinupHistory.map((record) => (
                           <SpinupHistoryRow
@@ -3361,6 +3601,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                                 plugin={plugin}
                                 selected={recipe.plugins.includes(plugin.id)}
                                 installResult={pluginInstallResults[plugin.id]}
+                                keysLoaded={licenseRecords !== null}
                                 keySaved={savedKeyPackages.has(`plugin:${plugin.id}`)}
                                 addingKey={addingKeyFor === plugin.id}
                                 onToggle={togglePlugin}
@@ -3488,7 +3729,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                       <span>Editing saved recipe. Updating also applies a renamed recipe without leaving the old copy behind.</span>
                       <button
                         type="button"
-                        onClick={() => setEditingSavedId('')}
+                        onClick={stopEditingRecipe}
                         className="relative shrink-0 rounded-md px-2 py-1 font-medium hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600"
                       >
                         <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
@@ -3510,7 +3751,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                   <button
                     ref={launchButtonRef}
                     type="submit"
-                    disabled={status.running || licenseRecords === null}
+                    disabled={status.running || keysBlockLaunch(recipe)}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 py-2.5 pr-4 pl-2.5 text-sm/5 font-medium text-white ring-1 ring-teal-700 hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <PlayIcon className="size-4 shrink-0 fill-white" />
@@ -3546,8 +3787,9 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
             keyCounts={keyCountsFor(recipe)}
             checks={activeChecks}
             status={status}
-            launchReady={licenseRecords !== null}
+            launchReady={!keysBlockLaunch(recipe)}
             error={error}
+            licenseError={licenseRecordsError && recipe.plugins.length > 0 ? 'Launch paused: saved license keys could not be read.' : ''}
             onLaunch={() => launch()}
           />
         </div>

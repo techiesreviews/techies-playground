@@ -1,7 +1,7 @@
 {
   "name": "techies-playground",
   "private": true,
-  "version": "0.13.3",
+  "version": "0.14.1",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -25,6 +25,7 @@
     "@php-wasm/node-8-3": "3.1.65",
     "@php-wasm/universal": "3.1.65",
     "@vitejs/plugin-react": "^5.0.4",
+    "playwright": "^1.65.1",
     "vite": "^7.3.8",
     "wrangler": "^4.155.0"
   },

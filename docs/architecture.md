@@ -12,6 +12,24 @@ Techies Playground has three important execution zones:
 
 There is no application server or shared data store.
 
+An independent [private runner proof](private-runner.md) is invoked only through
+`scripts/private-runner.mjs`. It claims fixed local jobs, creates fresh headless browser
+Playgrounds and writes private diagnostic reports in the user's data directory. It
+has no listener and is neither imported nor called by the launcher. The CLI does not
+replace the normal browser-local launch or access its stored sites and vaults.
+
+The [design runner](design-runner.md) reuses that browser/tester lifecycle through a
+`beforeChecks` preparation hook that returns a deferred capture step. `measureHomepage`
+prepares the saved target, collects its first frontend request and five warm requests,
+then runs that capture step. Before starting the browser, the official signed-in Codex CLI
+returns a bounded core-block tree in an isolated private job directory. Gutenberg's
+own JavaScript serializer creates the content, the WordPress REST API saves a page,
+and editor parsing validates the saved readback. A minimal native block theme supplies
+the sample's base typography; the AI supplies its content, layout and block styles.
+Only then do Query Monitor, screenshot comparison and Code Profiler run, in that order,
+on that homepage. Screenshot navigation cannot warm the request labelled cold.
+The resulting layout-A page is a private local file, not a hosted launcher route.
+
 ## Module map and callers
 
 | Module | Responsibility | Main callers |
@@ -28,26 +46,42 @@ There is no application server or shared data store.
 | `src/lib/wordpress-versions.js` | Runtime WordPress.org version fetch, supported-version normalization, fallback and saved-version preservation. | App; release automation has parallel server-side logic. |
 | `src/lib/wordpress-org-plugins.js` | Featured/search requests and safe plugin result normalization. | App. |
 | `src/lib/wordpress-org-themes.js` | Search requests and safe theme result normalization. | App. |
+| `src/lib/wordpress-org-images.js` | The shared artwork check: an image URL is kept only over HTTPS from the one WordPress.org image host its caller names (`ps.w.org` for plugins, `ts.w.org` for themes). | `wordpress-org-plugins.js`, `wordpress-org-themes.js`. |
 | `src/lib/package-upload.js` | ZIP header detection with zip.js and global file-drag listener lifecycle. | App and regression tests. |
 | `src/lib/vault.js` | IndexedDB plugin/theme ZIP CRUD and ZIP signature check. | App. |
 | `src/lib/license-vault.js` | IndexedDB encrypted license CRUD, PBKDF2 derivation, AES-GCM, clipboard copy, decrypting the newest key per package for the automatic fill. | `LicenseManager`, Add key and launch in App. |
 | `src/lib/vault-session.js` | The unlocked vault key for the page session, its listeners, and a launch's wait for an unlock, skip or close. | App, LicenseManager, Add key. |
 | `src/lib/license-fill.js` | The PHP that hands saved keys to Freemius-based plugins (keys only in the request body), its request body, result parsing and labels, and the fill run (vault key and key reader passed in); the probe for premium Freemius plugins without a licence and the list of licences the checks wait for. | App launch. |
 | `src/lib/checks.js` | Which checks a recipe contains, adding one, where its results open, the checks and measure must-use plugins, reading one page's numbers, `CHECK_LIMITS`, the licence gate, and turning numbers into checks, verdict and announcement. | App, ChecksPanel, regression tests (which run the measure plugin in PHP 8.3). |
-| `src/lib/saved-recipes.js` | Parse, validate, upsert, rename-replace, and serialize saved recipes. | App. |
-| `src/lib/spinup-history.js` | Safe history normalization, cap, and persisted-environment deduplication. | App. |
+| `src/lib/saved-recipes.js` | Parse, validate, upsert, rename-replace, serialize and reconcile saved recipe writes against current storage (Web Locks where supported). | Recipe library. |
+| `src/lib/recipe-library.js` | In-memory record identities, per-record save/remove/resolve queues, external-change checks and storage-event refresh. | App and handler regression tests. |
+| `src/lib/spinup-history.js` | Safe history normalization, cap, persisted-environment deduplication, read-error state and guarded mutation persistence. | App. |
 | `src/lib/plugin-preferences.js` | Local-package search and recently-selected ordering. | App for plugins and themes. |
 | `src/lib/playground-persistence.js` | Unload warning rule, one-time default migration, site ID, history persistence label. | App and history. |
 | `src/styles.css` | Tailwind import/theme, body defaults, selection color, license-popover positioning/animation, Checks panel slide-in, its two views, the "i", rolling numbers and the delayed spinner, reduced motion. | `src/main.jsx`. |
-| `worker.js` | Serve `dist` through asset binding and add security headers. | Cloudflare Workers. |
+| `worker.js` | Serve `dist` through asset binding and add security headers; let any origin read `/northstar/blueprint.json`. | Cloudflare Workers. |
+| `public/northstar/` | The static Northstar practice page (`index.html`, `northstar.css`, `northstar.js`) and the lab Blueprint (`blueprint.json`) that the public WordPress Playground loads. | Copied as-is into `dist/northstar/`; served at `/northstar/`. |
 | `scripts/sync-wordpress-release.mjs` | Detect a new WordPress release branch and prepare fallback/version/changelog edits. | npm script and scheduled workflow. |
+| `scripts/private-runner.mjs` | On-demand TOOLS-411 proof: fixed local queue, headless browser Playground, private reports. | Run by hand only; not imported by the launcher. |
+| `scripts/design-runner.mjs` | TOOLS-417 fixed Gutenberg sample, signed-in Codex generation, saved native readback, visual captures and standalone report. | Separate CLI; reuses private-runner, never imported by the launcher. |
+| `scripts/design-report.mjs`, `scripts/design-report.css`, `scripts/design-report-assets/` | TOOLS-450 report finalization, server-rendered page, comparison controls, styles and embedded local fonts. | Used by the design CLI only; no launcher bundle dependency. |
+| `scripts/design-report-check.mjs` | Offline report browser check with public pixel-difference fixtures, injected tester data, and focused slider-end screenshots and hit tests. | Explicit diagnostic CLI; no AI, WordPress or hosted service. |
+| `scripts/design-runner-heading-check.mjs` | Real browser regression replay with a saved AI response and an H2 title; requires captures and both real testers. | Explicit diagnostic CLI; never calls AI or the launcher. |
 | `scripts/configure-cloudflare-deploy.ps1` | Securely configure GitHub deployment secret/variables and trigger workflow. | One-time maintainer action. |
 
 All `*.test.js` and `*.test.mjs` files are direct Node tests for their sibling module.
 
 ## State ownership
 
-`App` owns the active recipe and orchestration state. Derived views use `useMemo`; persistent data uses narrow library functions. There is no state context or reducer.
+`App` owns the active recipe and orchestration state. Derived views use `useMemo`; persistent data uses narrow library functions. There is no state context or reducer. `recipe-library.js` gives each observed row an in-memory identity that follows its resulting ID across renames. Save, Remove, Select, Edit and Start for that identity queue behind its pending operations; unrelated recipes remain usable. The library rereads storage inside each write, under a Web Lock where available. A changed record at the same ID invalidates the old identity instead of allowing an older action to overwrite or remove the replacement. Failed writes leave the identity unchanged and the queue can be retried.
+
+A draft revision and an edit session remain separate. An accepted import clears the previous selection/edit identity and starts its own session. A save completion from another session cannot change the current edit; a newer field revision retains its draft and follows the saved identity. Only the unchanged initiating revision completes selection and leaves editing. Select/Edit/Start resolve the latest record after pending operations and capture both the draft revision and launch counter; a newer edit or launch cancels their deferred application. Start checks the launch counter again before starting the runtime. Export snapshots the current draft immediately; it never dereferences a saved ID. Copying uses Select, a changed name and Save; there is no Duplicate or Clear library control.
+
+The actual storage listener queues a fresh read after operations already in flight and writes nothing back. External clearing immediately invalidates old identities, including an unsaved first save waiting for a lock. A removed target cannot be recreated by an already queued save. Reconciliation clears missing selection/edit IDs while leaving draft fields intact. History IDs belong to `spinup-history.js`, so choosing/removing a history entry does not mutate the saved-recipe library.
+
+Both saved-list parsers distinguish a missing key from an unreadable whole list and retain per-record filtering within readable arrays. The recipe library's `read()` and history's `readSpinupHistory()` expose `{ records, error }` for the UI without writing. Notices remain beside the setup controls across tabs; damaged lists do not show a misleading empty-list message. Saved-recipe writes reparse under the existing lock; history uses `updateSpinupHistory` only on append/removal, never from a persistence effect. Failed history persistence stays local to its notice so a ready Playground remains open. See [TOOLS-437 evidence](changes/2026-11-23-preserve-unreadable-saved-lists.md).
+
+`App` keeps license metadata in `licenseStorage` (`{ records: null, error: '', loading: true }`), mirrored to `licenseStorageRef`, and guarded by a monotonic `licenseReadIdRef` plus a 10-second read timeout (`LICENSE_READ_TIMEOUT_MS`) so hung or out-of-order `listLicenseMetadata()` calls cannot stall or overwrite newer state. A read failure preserves the previous `records` value (staying `null` on initial failure rather than coercing to `[]`), sets a plain-language read error shown with a **Try again** button (`aria-disabled` while retrying, `any-pointer-coarse:min-h-11` for touchscreen laptops and phones, distinct message if a retry fails again) in the setup notice block (plus a short pause alert in `LaunchSummary` when uploaded plugins are selected), and blocks Launch/Start only for setups with uploaded plugins (`keysBlockLaunch`) while the list is unloaded, loading, or errored. `startSavedRecipe` invokes `launchRef.current` and `launch` reads `licenseStorageRef.current` so a deferred Start waiting on a save lock always checks current license readiness and saved-key metadata. Setups without uploaded plugins remain launchable; `installLiveUploads` also reads `licenseStorageRef.current`, reporting one notice per upload batch (copy from Licenses or restart) and keeping checks waiting without probing Freemius when license keys are unavailable or still loading, and filling matching keys from fresh metadata when available. A later successful refresh clears the error and updates `records`. Vault encryption, storage and key format remain unchanged. See [TOOLS-438 evidence](changes/2026-11-23-preserve-licence-list-on-read-error.md).
 
 Directory-plugin display metadata is cached in an in-memory `Map` as featured and search results arrive. Selected directory rows survive an empty or changed search, and the launch summary resolves selected plugin names from this cache or local vault metadata. Public slugs/IDs are display fallbacks when metadata is unavailable. Featured cards avoid duplicate rows at empty search. This cache is not persisted and does not alter recipes, Blueprint setup, or OPFS site identity. See [the selected-plugin regression record](changes/2026-10-17-selected-directory-plugins.md).
 
@@ -148,6 +182,11 @@ The Worker adds:
 - `Referrer-Policy: no-referrer`.
 - `X-Content-Type-Options: nosniff`.
 - `X-Frame-Options: SAMEORIGIN`.
+- `Access-Control-Allow-Origin: *` on `/northstar/blueprint.json` only, so the public WordPress Playground can fetch the practice Blueprint from the viewer's browser.
+
+### Northstar practice page
+
+`/northstar` (redirected to `/northstar/` by the asset binding's trailing-slash handling) serves `public/northstar/index.html`, a static page outside the React app for viewers of the Melapress WordPress security videos. Its one button opens `https://playground.wordpress.net/?storage=temp&blueprint-url=<origin>/northstar/blueprint.json`: the official public Playground, not our Playground host, with a temporary site built from the Blueprint copied from the lab source. The link in the HTML points at production, so it works without JavaScript; `northstar.js`, loaded as a same-origin module under the launcher CSP, points it at the page's own origin on HTTPS pages so the preview uses the preview's Blueprint (plain-http local servers keep the production link, because the public Playground cannot fetch a Blueprint from them). `northstar.css` keeps the page readable from 320 px and at 200% text: a rem-based container query stacks each practice login as labelled lines when the table gets narrow for its text (each cell holds a label hidden from screen readers and a separate `.secret` span, so one tap selects only the login; the table keeps explicit ARIA table roles), and the heading size is capped by the screen width so whole words fit. The start steps send viewers from the front page to the dashboard (on a computer the site name in the black admin bar; on a phone the gauge icon there, because WordPress hides the site name under 782 px) and then to Tools → Lab settings (on a phone, behind the admin Menu toggle). The Blueprint writes the Northstar lab must-use plugin, installs WP Activity Log, Melapress Login Security and WP 2FA from WordPress.org and signs in as `lab_admin`. The lab creates administrators with public passwords, so it exists only as this Blueprint for throwaway Playground sites; there is no downloadable plugin ZIP. See [the change record](changes/2026-11-30-northstar-practice-page.md).
 
 The production workflow runs only in `techiesreviews/techies-playground`, for actor `techiesreviews`, with repository variable `CLOUDFLARE_DEPLOY_ENABLED` explicitly set to `true`. It requires the `CLOUDFLARE_ACCOUNT_ID` repository variable and a non-empty `CLOUDFLARE_API_TOKEN` Actions secret. It installs with `npm ci` and tests in its own job, runs the security checks (`npm audit --audit-level=high` and the Playground advisory check) in another, alongside the upstream Playground build; the Playground host and launcher deploy jobs both need the test and security jobs, so failing tests or an open high advisory deploy nothing (`scripts/deploy-workflow.test.mjs` checks this). The upstream build reaches the host deploy job as an artifact of the same run (kept one day), never through the Actions cache, so every deploy builds Playground afresh (about five minutes). The deploy jobs then run Wrangler through the pinned Cloudflare action. Keep the deployment gate disabled when credentials are unavailable; a missing token allows tests/build to pass but makes the Cloudflare action fail before upload.
 

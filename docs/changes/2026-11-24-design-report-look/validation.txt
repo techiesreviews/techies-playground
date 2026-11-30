@@ -1,0 +1,59 @@
+TOOLS-450 validation excerpts (curated, not an unmodified command log)
+
+Initial unit regression run, before implementation:
+kit unit scripts/design-runner.test.mjs
+RESULT: fail unit 8/11 (1 files)
+Three new tests failed because the report finalization module did not exist.
+
+Review regressions, before fixes:
+kit unit scripts/design-runner.test.mjs
+RESULT: fail unit 11/14 (1 files)
+- Unknown notes wrongly claimed "None of them change how it looks".
+- Saved-page/capture failure lacked the correct stopped message.
+- A blocked speed tester claimed the page was not rebuilt.
+
+Browser regression before the speed-bar fix:
+node scripts/design-report-check.mjs .scratch/tools-450/check-red
+AssertionError: Speed bars must be visible
+
+Final focused check:
+kit unit --affected
+RESULT: ok unit 24/24 (2 files)
+
+Final whole suite:
+kit go tools-450-unit-land -- scripts/agents/kit unit
+RESULT: ok unit 423/423 (43 files)
+
+Production build:
+kit go tools-450-build -- scripts/agents/kit build
+RESULT: ok build finished
+
+Browser check, after review fixes:
+kit go tools-450-browser-land -- node scripts/design-report-check.mjs .scratch/tools-450/check-land
+RESULT: ok design-report-browser 12 layouts; offline fonts/images; controls; counters
+
+Doctor (after resolving missing locked dependencies):
+RESULT: ok doctor 17/17 checks passed
+
+Kit UX integration, attempted after final visible edits:
+kit go tools-450-ux-reviewed -- scripts/agents/kit ux
+RESULT: fail ux ENOENT: no such file or directory, open 'docs/agents/features.md'
+The full command names the absolute worktree prefix. No UX verdict was obtained.
+
+Second-look regressions before fixes:
+RESULT: fail unit 14/15 (1 files)
+The Phone choice was enabled when only the desktop PNG existed.
+Browser check: fallbackImages=0, fallbackLinks=0, enlargedWidth=438.
+
+Real global blocker wording regression before fix:
+RESULT: fail unit 15/16 (1 files)
+A not-run tester did not frame the earlier step's error.
+
+After fixes:
+Browser check: fallbackImages=4, fallbackLinks=4, enlargedWidth=390.
+Real touch knob dragging is now part of node scripts/design-report-check.mjs .scratch/tools-450/check-land; it checks a move to 75% at both widths and in both themes.
+
+360 px regression before the tile-minimum fix:
+node scripts/design-report-check.mjs .scratch/tools-450/columns-red
+AssertionError: Normal text keeps two stat columns at 360 px (1 !== 2).
+After the fix, browser-evidence.json records normalPhone.statColumns=2.

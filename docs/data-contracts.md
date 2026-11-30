@@ -1,5 +1,56 @@
 # Data contracts and security boundaries
 
+## Independent private proof jobs
+
+The on-demand runner's local queue is separate from recipes and the browser's stores.
+A job contains only a generated UUID `id` and ISO `queuedAt`. There is no arbitrary
+recipe, URL, credential or package input. Atomic rename moves a complete job from
+`queued` to `running`; completion moves it to `finished`. Interrupted claims remain
+in `running` without automatic retry. This is a local claim, not a distributed lease.
+
+`~/.local/share/techies-playground/runs/<id>/report.json` has `schemaVersion: 1`, job,
+timestamps, runtime versions, stage statuses, measured data, optional blocker and
+`verdict` (`go` or `no-go`). Its escaped, self-contained `report.html` contains the same
+data. New directories use 0700; files use 0600. Profiler nonces, cookies and profiling
+keys are never copied into reports. See [private-runner.md](private-runner.md).
+
+Design jobs use the same fixed job shape in a separate `design-tests/` subtree.
+Their reports add `kind: "design-test"`, `ai` and `design`. AI statuses include
+`running`, `completed`, `paused` and `blocked`; a limit is a finished attempt with a
+paused result, not an automatic retry. `design` records misses, the saved page ID,
+native block inventory, zero-invalid-block readback, and 1440/390 pixel captures.
+Reports also persist `state` (`passed`, `partial`, `failed`), generator-written
+`summary` (`tone`, `pill`, `title`, `lead`), and `design.missDetails`: visible-first
+objects containing `raw`, `title`, `why`, boolean `visible`, and optional `kind`
+(`block-limit`, `semantic`, `unclassified`). `visible: true` means a known visible
+miss; false also includes unclassified AI notes, which the page labels neutrally
+rather than claiming they cannot be seen. Body-margin, box-sizing and viewport-metadata
+notes are visible layout misses only when a capture is below 99% or reports overflow;
+otherwise they remain unclassified AI notes. Only an exact article-semantics note gets the
+invisible block-limit wording. Raw `design.misses`
+remain unchanged for existing consumers. Display state does not replace pipeline
+`verdict` or `design.outcome`; semantic notes alone can coexist with a passed picture
+comparison. `runOnce` accepts an optional finalizer that runs after stage failures
+and timestamps/verdict are settled, before both report files are written.
+Each capture records dimensions, reference/rebuild filenames, changed pixels, match,
+overflow and repeated/broken-capture calibration. Match precision is retained in JSON;
+display scores are floored to one decimal. `go` means the pipeline completed;
+it does not mean the design has no misses. A completed design can have
+`outcome: "needs-work"`. Missing stages never produce passing numbers.
+The cold observation is the first frontend request to the saved rebuilt page; five
+warm observations precede screenshot navigation. A deferred capture callback runs
+only after all six real collector responses have completed. A failed measurement
+does not start capture or fabricate observations.
+
+The AI response uses only `core/group`, `core/columns`, `core/column`, `core/heading`
+and `core/paragraph`, at most 60 blocks and depth 10. Block attributes are decoded
+from the CLI's strict JSON response, allowlisted, and rejected for markup or external
+resource references before entering WordPress. The CLI inherits only ordinary process
+settings, ignores provider/MCP user configuration for generation, forces ChatGPT login
+and the OpenAI provider, and uses a read-only sandbox with shell tools disabled.
+There is no API-key input, credential extraction, paid fallback or custom provider.
+Exact cash cost is unavailable; the report does not claim an audited zero charge.
+
 ## Recipe schema version 1
 
 Recipes are the only supported portable configuration format. Unknown fields may be present on import but are discarded by normalization. Missing known fields receive current defaults.
@@ -76,7 +127,15 @@ Example: `Acme-Pro_v2.4.0-beta.7.zip` becomes `acme-pro`. This is why Replace ZI
 | `private-playground-launcher:browser-storage-default-v1` | One-time migration marker `1`. |
 | `private-playground-launcher:changelog-seen-version` | Newest version the user opened. |
 
-Parsers treat malformed records as absent and drop individually invalid saved recipes/history entries.
+Missing saved-list keys are empty lists. Invalid JSON (including a present empty string) or a non-array root is an unreadable list, not an empty one. The parsers throw a contextual read error; UI reads return records plus an error notice and leave raw storage intact. Both lists refuse mutations while their current stored value is unreadable. There is no automatic reset or repair. Individually invalid or unsafe records inside a readable array are still dropped while valid siblings remain usable.
+
+History is read without a mount-time write. Only a successful launch append or an explicit row removal reads the latest stored list, validates it and writes history. A history read/write failure shows a non-blocking notice and does not fail an otherwise successful launch. The cap of 30 and browser-site deduplication remain unchanged. History read/modify/write is synchronous within a tab; unlike saved recipes, it does not add Web Locks across tabs.
+
+Readable legacy history rows without an ID get deterministic position-based fallback IDs in memory, avoiding all IDs already present in the array. Repeated reads of unchanged storage give the same identity so the first removal works. The next explicit write serializes these safe IDs; loading alone writes nothing. Newly appended launches still use random UUIDs.
+
+Saved-recipe saves, imports, rename-updates and removals read the latest array immediately before writing, rather than persisting a tab's cached array from an effect. Web Locks serialize these read/modify/write operations across cooperating tabs where supported; browsers without Web Locks still read fresh storage, but simultaneous writes are not atomic. Storage events refresh the displayed library without writing it back. The record schema and normalized-name replacement rule are unchanged.
+
+`recipe-library.js` keeps row identities and per-record operation queues only in page memory. The identity follows successful renames and retains the observed record's serialized value; an older save/remove refuses to mutate a different value now stored at that ID. Selection resolves the resulting record, while external removal/clearing invalidates old identities. None of this adds fields to stored records or changes the draft/history schemas.
 
 ## Package vault IndexedDB
 
@@ -86,6 +145,8 @@ Parsers treat malformed records as absent and drop individually invalid saved re
 - Record: `{ id, label, filename, size, file, versionHint, savedAt }`.
 
 Page-wide drops classify archives from WordPress headers before saving into `plugins` or `themes`; filenames still determine stable IDs. There is no schema change or batch-count cap. Invalid/ambiguous archives fail individually. Multiple themes are stored, but only the last successful theme is selected and `repositoryTheme` is cleared. Browser quota failures are reported per file.
+
+The plugin and theme file pickers validate and save each file independently, continue after failures, and refresh their rows once the batch ends. Valid plugins are selected; the last valid theme is selected and clears the directory theme. Errors name failed files; successful rows show what imported. The input resets so the same batch can be retried.
 
 `file` is the uploaded browser `File`/Blob. This database is not encrypted because plugin/theme ZIPs must be supplied directly to Playground. It is origin- and browser-profile-local.
 
@@ -122,6 +183,8 @@ License record:
 Key derivation is PBKDF2-HMAC-SHA-256 with 600,000 iterations and a per-vault salt, producing a non-exportable 256-bit AES-GCM key. Each secret has a unique IV. Authenticated additional data binds ciphertext to `id`, `pluginId`, and `name`, so metadata tampering prevents decryption.
 
 The meta record is written with IndexedDB `add`, so a second vault creation that started before the first finished fails with "The encrypted license vault already exists." instead of replacing the salt and verifier. Before encrypting a new license, `addLicense` checks that the key opens the current vault's verifier, and it writes the license in one transaction with a re-read of the meta record that must still match the checked salt and verifier, so a session that outlived a reset in another tab (before or during the save) cannot write a license nobody can read. The master password, derived key, and plaintext are never stored. The derived key stays in memory for the page session after an unlock (`src/lib/vault-session.js`); Lock or a reload drops it. `readLicenseKeysForPackages` decrypts the newest record per `plugin:<id>` for the automatic fill and requires a session signal; the plaintext goes only into the body of one `client.run` PHP request (`{ "<plugin folder>": "<key>" }`) and is not kept. A per-manager AbortController invalidates pending work on lock, close, unmount and reset. Clipboard copying requires a session signal and checks it before reads, after reads and immediately before submitting the write after decryption. Late create/unlock results and metadata continuations are discarded. Cancellation cannot retract clipboard writes already submitted to the browser. The verifier distinguishes a wrong password without persisting a password hash intended for login.
+
+When the launcher's `listLicenseMetadata()` read fails, encrypted IndexedDB records are not altered or cleared. The launcher keeps its previously loaded in-memory metadata list (or `null` when initial load failed), surfaces a fixed plain-language read error with a retry action without raw browser error text, suppresses misleading missing-key counts while unloaded, and pauses Launch/Start for setups with uploaded plugins until a subsequent read succeeds.
 
 ## OPFS WordPress data
 
@@ -183,6 +246,8 @@ Do not add secrets to:
 - URLs, command-line arguments, or logs;
 - Blueprint content;
 - test fixtures copied from real licenses.
+
+The Northstar practice Blueprint (`public/northstar/blueprint.json`) is public on purpose: its must-use plugin creates three administrators with passwords printed on the practice page. It must only run in throwaway Playground sites (`storage=temp`); never ship it as a downloadable plugin ZIP or install it on a real site.
 
 The stronger local-helper concept and its additional constraints are documented in [license-helper.md](license-helper.md), but it is not implemented.
 
