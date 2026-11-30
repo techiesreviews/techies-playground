@@ -2,6 +2,9 @@
 // uses the preview host, every other hostname the production one. The public Playground
 // stays allowed for the one-line switch back in src/lib/playground-host.js.
 const PUBLIC_PLAYGROUND = 'https://playground.wordpress.net'
+// The public Playground fetches the Northstar practice blueprint (public/northstar/) from the
+// viewer's browser, so this one file may be read from any origin.
+const CROSS_ORIGIN_FILES = new Set(['/northstar/blueprint.json'])
 
 function playgroundHostFor(hostname) {
   return hostname === 'preview-play.techies.tools' ? 'https://preview-wp.techies.tools' : 'https://wp.techies.tools'
@@ -33,11 +36,13 @@ function securityHeaders(playgroundHost) {
 
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url)
     const response = await env.ASSETS.fetch(request)
     const secured = new Response(response.body, response)
-    for (const [name, value] of Object.entries(securityHeaders(playgroundHostFor(new URL(request.url).hostname)))) {
+    for (const [name, value] of Object.entries(securityHeaders(playgroundHostFor(url.hostname)))) {
       secured.headers.set(name, value)
     }
+    if (CROSS_ORIGIN_FILES.has(url.pathname)) secured.headers.set('Access-Control-Allow-Origin', '*')
     return secured
   },
 }

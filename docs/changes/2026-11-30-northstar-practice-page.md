@@ -1,0 +1,72 @@
+# One link to the Melapress practice site
+
+- Date: 2026-11-30
+- Owner: opus-builder (Claude Opus 5.5), Orbit card VID-84
+- Status: complete
+- Disposition: kept
+- Related version: 0.14.0
+- Related commit/issue: VID-84 (the PR into `dev` links this record)
+
+## Context
+
+The Melapress WordPress security videos send viewers to a free practice WordPress site: the made-up Northstar Computer Repair business, with Challenges 01–04 built into a lab must-use plugin. Until now the only way in was a very long `playground.wordpress.net/#{…}` link with the whole Blueprint in the URL fragment, which is hard to put in a video description or say out loud, and there was no page explaining the challenges, the practice logins or where emails go.
+
+## Hypothesis and success criteria
+
+One short, stable address (`play.techies.tools/northstar`) can carry everything a viewer needs. Success means:
+
+- `/northstar` and `/northstar/` show the practice page, not the React app;
+- its button opens the official public Playground (`playground.wordpress.net`, not our own Playground host) and the Northstar site loads with Challenges 01–04 under Tools → Lab settings;
+- the page works under the launcher's strict CSP (`script-src 'self'`, no inline script);
+- the lab is never offered as a downloadable plugin ZIP.
+
+## Options considered
+
+- **Keep the long fragment link** (`#{blueprint JSON}`). It needs no server change, but the link is about 30 KB, breaks in many places that shorten or wrap links, and must be regenerated whenever the lab changes.
+- **`?blueprint-url=` pointing at a copy of the Blueprint on this site** (chosen). The button link is short, the Blueprint lives in the repository next to its tests, and it updates with a normal deploy. Playground fetches the file from the viewer's browser, so the file needs `Access-Control-Allow-Origin`; the Worker adds it to that one path only.
+- **Open the lab on our own Playground host** (`wp.techies.tools`). Rejected by the brief: viewers should land on the official Playground, and the host deliberately ships no public start pages.
+- **Offer a plugin ZIP of the lab.** Rejected: `lab.php` creates administrators with public passwords and must stay inside throwaway Playground sites.
+
+## Implementation or prototype
+
+- `public/northstar/index.html`: a static page in the launcher's colours and type (light only, readable from 320 px). It explains what the site is, gives one **Open the practice site** button, lists the four challenges with their plugins and videos, how to start one, the practice logins, where emails go and what to do if it doesn't load. The page writes "WP Activity Log" every time, never the bare product name.
+- `public/northstar/blueprint.json`: an exact copy of the lab Blueprint from the November Melapress source folder. The `#…` fragment of the source launch link decodes to exactly this file, and its embedded must-use plugin matches the source `lab.php`.
+- `public/northstar/northstar.js`: `northstarLaunchUrl(origin)` builds the launch link; on the page it points the button at the page's own origin, so the preview opens the preview's Blueprint. The HTML link already points at production, so the button works without JavaScript.
+- `public/northstar/northstar.css`: the page styles.
+- `worker.js`: adds `Access-Control-Allow-Origin: *` to `/northstar/blueprint.json` only. All other responses keep the existing headers.
+- The asset binding's trailing-slash handling redirects `/northstar` to `/northstar/` (307) and serves `northstar/index.html`, so the React app's SPA fallback is never reached for these paths.
+
+The email label on the page ("Dev Tools → Email" in the dark bar at the bottom of Playground) was read from the live public Playground on 2026-11-30 at desktop and 390 px widths. The bottom bar shows New, Playgrounds, Site Settings, Export and Dev Tools; Dev Tools reveals Blueprint, Database, Terminal, Files, Logs and Email, and Email opens Playground's inbox ("No emails yet").
+
+## Tests and evidence
+
+| Environment | Procedure/command | Expected | Actual | Evidence |
+| --- | --- | --- | --- | --- |
+| Node test runner | `scripts/northstar-page.test.mjs`, written before the page; first run before the implementation | Fails | Failed with `ERR_MODULE_NOT_FOUND` for `public/northstar/northstar.js` | Executed |
+| Node test runner | `scripts/agents/kit unit --affected` after the implementation | Pass | `RESULT: ok unit 10/10 (2 files)` | Executed |
+| Node test runner | `scripts/agents/kit unit` (full suite, after the changelog and docs) | Pass | `RESULT: ok unit 439/439 (45 files)` | Executed |
+| Vite build | `scripts/agents/kit build` | `dist/northstar/` holds the four files | `RESULT: ok build finished`; `blueprint.json`, `index.html`, `northstar.css`, `northstar.js` present | Executed |
+| Local Worker (`wrangler dev`, port 8799) | `curl -I` on `/northstar`, `/northstar/`, `/northstar/blueprint.json`, `/northstar/northstar.js`, `/nope` | 307 to `/northstar/`; page with CSP; JSON with CORS; module script; SPA index | As expected: 307 `Location: /northstar/`; 200 page with the CSP; 200 `application/json` with `Access-Control-Allow-Origin: *`; 200 `text/javascript`; SPA index for `/nope` | Executed |
+| T3 browser, local Worker, 390×844 and 1280×800 | Open `/northstar`, read the page, the button link and the console | Page renders, no CSP errors, button rewritten to the local origin | As expected; button link `https://playground.wordpress.net/?storage=temp&blueprint-url=http%3A%2F%2F127.0.0.1%3A8799%2Fnorthstar%2Fblueprint.json`; no console errors from the page | [phone-390.png](2026-11-30-northstar-practice-page/phone-390.png), [desktop-1280.png](2026-11-30-northstar-practice-page/desktop-1280.png) |
+| Public Playground, local Blueprint | Open the rewritten link while the local Worker ran | Not a valid end-to-end test (the local server is plain `http` on the tester's machine) | `Blueprint could not be downloaded … Failed to fetch` (`ERR_CONNECTION_REFUSED`; the local Worker had already stopped) | Executed; inconclusive by design. The end-to-end check runs on the preview after landing on `dev` (see the PR) |
+
+## Result
+
+The page, the Blueprint copy and the CORS header work locally and in tests. The public-Playground load of the Blueprint over HTTPS is checked on `preview-play.techies.tools/northstar` after landing; the PR records that browser run.
+
+## Disposition and rationale
+
+Kept. The short `?blueprint-url=` link is easy to put in video descriptions, the Blueprint is versioned and tested in the repository, and the CORS opening is limited to one public, non-secret file.
+
+## Documentation impact
+
+- `docs/architecture.md`: the module map, the Worker's CORS header and a Northstar practice page section.
+- `docs/rebuild-spec.md`: the Northstar practice page behaviour.
+- `docs/data-contracts.md`: the public practice Blueprint and its throwaway-only rule.
+- `docs/testing.md`: `northstar-page.test.mjs`.
+- `CHANGELOG_ENTRIES` 0.14.0 and the version in `package.json` and `package-lock.json`.
+
+## Follow-ups and open questions
+
+- The links in the video descriptions are the lead's part of VID-84.
+- If the lab changes in the source folder, copy the new Blueprint here; the tests check the logins on the page against it.

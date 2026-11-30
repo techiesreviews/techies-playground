@@ -59,7 +59,8 @@ The resulting layout-A page is a private local file, not a hosted launcher route
 | `src/lib/plugin-preferences.js` | Local-package search and recently-selected ordering. | App for plugins and themes. |
 | `src/lib/playground-persistence.js` | Unload warning rule, one-time default migration, site ID, history persistence label. | App and history. |
 | `src/styles.css` | Tailwind import/theme, body defaults, selection color, license-popover positioning/animation, Checks panel slide-in, its two views, the "i", rolling numbers and the delayed spinner, reduced motion. | `src/main.jsx`. |
-| `worker.js` | Serve `dist` through asset binding and add security headers. | Cloudflare Workers. |
+| `worker.js` | Serve `dist` through asset binding and add security headers; let any origin read `/northstar/blueprint.json`. | Cloudflare Workers. |
+| `public/northstar/` | The static Northstar practice page (`index.html`, `northstar.css`, `northstar.js`) and the lab Blueprint (`blueprint.json`) that the public WordPress Playground loads. | Copied as-is into `dist/northstar/`; served at `/northstar/`. |
 | `scripts/sync-wordpress-release.mjs` | Detect a new WordPress release branch and prepare fallback/version/changelog edits. | npm script and scheduled workflow. |
 | `scripts/private-runner.mjs` | On-demand TOOLS-411 proof: fixed local queue, headless browser Playground, private reports. | Run by hand only; not imported by the launcher. |
 | `scripts/design-runner.mjs` | TOOLS-417 fixed Gutenberg sample, signed-in Codex generation, saved native readback, visual captures and standalone report. | Separate CLI; reuses private-runner, never imported by the launcher. |
@@ -181,6 +182,11 @@ The Worker adds:
 - `Referrer-Policy: no-referrer`.
 - `X-Content-Type-Options: nosniff`.
 - `X-Frame-Options: SAMEORIGIN`.
+- `Access-Control-Allow-Origin: *` on `/northstar/blueprint.json` only, so the public WordPress Playground can fetch the practice Blueprint from the viewer's browser.
+
+### Northstar practice page
+
+`/northstar` (redirected to `/northstar/` by the asset binding's trailing-slash handling) serves `public/northstar/index.html`, a static page outside the React app for viewers of the Melapress WordPress security videos. Its one button opens `https://playground.wordpress.net/?storage=temp&blueprint-url=<origin>/northstar/blueprint.json`: the official public Playground, not our Playground host, with a temporary site built from the Blueprint copied from the lab source. The link in the HTML points at production, so it works without JavaScript; `northstar.js`, loaded as a same-origin module under the launcher CSP, points it at the page's own origin so the preview uses the preview's Blueprint. The Blueprint writes the Northstar lab must-use plugin, installs WP Activity Log, Melapress Login Security and WP 2FA from WordPress.org and signs in as `lab_admin`. The lab creates administrators with public passwords, so it exists only as this Blueprint for throwaway Playground sites; there is no downloadable plugin ZIP. See [the change record](changes/2026-11-30-northstar-practice-page.md).
 
 The production workflow runs only in `techiesreviews/techies-playground`, for actor `techiesreviews`, with repository variable `CLOUDFLARE_DEPLOY_ENABLED` explicitly set to `true`. It requires the `CLOUDFLARE_ACCOUNT_ID` repository variable and a non-empty `CLOUDFLARE_API_TOKEN` Actions secret. It installs with `npm ci` and tests in its own job, runs the security checks (`npm audit --audit-level=high` and the Playground advisory check) in another, alongside the upstream Playground build; the Playground host and launcher deploy jobs both need the test and security jobs, so failing tests or an open high advisory deploy nothing (`scripts/deploy-workflow.test.mjs` checks this). The upstream build reaches the host deploy job as an artifact of the same run (kept one day), never through the Actions cache, so every deploy builds Playground afresh (about five minutes). The deploy jobs then run Wrangler through the pinned Cloudflare action. Keep the deployment gate disabled when credentials are unavailable; a missing token allows tests/build to pass but makes the Cloudflare action fail before upload.
 
