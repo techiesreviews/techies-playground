@@ -83,13 +83,15 @@ test('each login cell has a hidden-from-screen-readers label and a separate secr
   assert.doesNotMatch(rule('td'), /user-select/)
 })
 
-test('the logins table keeps its table roles when it stacks, and the challenge numbers are not read twice', () => {
+test('the logins table keeps its table roles when it stacks, the challenge numbers are not read twice, and the challenges stay a numbered list', () => {
   assert.match(page, /<table role="table">/)
   assert.equal([...page.matchAll(/<(?:thead|tbody) role="rowgroup">/g)].length, 2)
   assert.equal([...page.matchAll(/<tr role="row">/g)].length, 4)
   assert.equal([...page.matchAll(/<th scope="col" role="columnheader">/g)].length, 2)
   assert.equal([...page.matchAll(/<td role="cell">/g)].length, 6)
   assert.equal([...page.matchAll(/<span class="number" aria-hidden="true">0[1-4]<\/span>/g)].length, 4)
+  // Safari drops list semantics when the markers are turned off, so VoiceOver would not hear "1 of 4".
+  assert.match(page, /<ol class="challenges" role="list">/)
 })
 
 test('the start steps first take viewers from the front page to the dashboard, where Tools is', () => {

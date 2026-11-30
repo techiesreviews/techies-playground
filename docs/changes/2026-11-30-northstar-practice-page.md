@@ -60,7 +60,7 @@ The email label on the page ("Dev Tools → Email" in the dark bar at the bottom
 
 ## Result
 
-The page, the Blueprint copy and the CORS header work locally and in tests, and the public Playground loads this Blueprint over HTTPS with a working lab (Lab settings, Challenge 01, the email viewer). The same run against `preview-play.techies.tools/northstar` passed after landing on `dev` (PR #78 comment; see follow-ups). A follow-up (0.14.1) marks the logins `translate="no"` and adds the `-webkit-` prefix to the copy-on-tap rules; `northstar-page.test.mjs` checks both, 12/12.
+The page, the Blueprint copy and the CORS header work locally and in tests, and the public Playground loads this Blueprint over HTTPS with a working lab (Lab settings, Challenge 01, the email viewer). The same run against `preview-play.techies.tools/northstar` passed after landing on `dev` (PR #78 comment; see follow-ups). A follow-up (0.14.1) marks the logins `translate="no"` and adds the `-webkit-` prefix to the copy-on-tap rules, and gives the challenge list `role="list"` so VoiceOver keeps its order with the markers off; `northstar-page.test.mjs` checks both, 12/12.
 
 ## Disposition and rationale
 
