@@ -162,6 +162,7 @@ const CHANGELOG_ENTRIES = [
     changes: [
       'A browser translating the page leaves the usernames and passwords exactly as written.',
       'One tap selects the whole login on older Safari too, without the column name.',
+      'Screen readers on Safari hear the four challenges as a numbered list again.',
     ],
   },
   {
