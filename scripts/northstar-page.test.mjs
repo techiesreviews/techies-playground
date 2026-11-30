@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import worker from '../worker.js'
-import { NORTHSTAR_BLUEPRINT_PATH, northstarLaunchUrl } from '../public/northstar/northstar.js'
+import { NORTHSTAR_BLUEPRINT_PATH, northstarButtonHref, northstarLaunchUrl } from '../public/northstar/northstar.js'
 
 const page = readFileSync(new URL('../public/northstar/index.html', import.meta.url), 'utf8')
 const blueprint = JSON.parse(readFileSync(new URL('../public/northstar/blueprint.json', import.meta.url), 'utf8'))
@@ -16,6 +16,17 @@ test('the Northstar launch link opens the public Playground with the blueprint f
   assert.equal(url.searchParams.get('storage'), 'temp')
   assert.equal(url.searchParams.get('blueprint-url'), `https://preview-play.techies.tools${NORTHSTAR_BLUEPRINT_PATH}`)
   assert.equal(NORTHSTAR_BLUEPRINT_PATH, '/northstar/blueprint.json')
+})
+
+test('the button opens the page\'s own blueprint on https and keeps the production link on plain http', () => {
+  assert.equal(
+    northstarButtonHref({ protocol: 'https:', origin: 'https://preview-play.techies.tools' }),
+    northstarLaunchUrl('https://preview-play.techies.tools'),
+  )
+  assert.equal(
+    northstarButtonHref({ protocol: 'http:', origin: 'http://127.0.0.1:8799' }),
+    northstarLaunchUrl('https://play.techies.tools'),
+  )
 })
 
 test('the page button works without its script and points at the production blueprint', () => {
