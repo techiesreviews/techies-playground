@@ -165,6 +165,12 @@ section > p {
   background: var(--accent-hover);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}
+
 .note {
   font-size: 0.9375rem;
 }
