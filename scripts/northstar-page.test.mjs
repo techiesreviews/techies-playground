@@ -68,6 +68,14 @@ test('the page names the four challenges, the start steps, the email viewer and 
   assert.doesNotMatch(text, /(?<!WP )Activity Log/, 'always "WP Activity Log"')
 })
 
+test('every login cell carries its column name, for the stacked layout on narrow screens and large text', () => {
+  const cells = [...page.matchAll(/<td\b([^>]*)>/g)].map((match) => match[1])
+  assert.equal(cells.length, 6)
+  cells.forEach((attributes, index) => {
+    assert.match(attributes, new RegExp(`data-label="${index % 2 ? 'Password' : 'Username'}"`))
+  })
+})
+
 test('the practice logins on the page are the ones the lab blueprint creates', () => {
   const lab = blueprint.steps.find((step) => step.step === 'writeFile').data
   for (const [login, password] of [
