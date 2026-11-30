@@ -155,6 +155,16 @@ const LICENSE_LIST_RETRY_ERROR = 'Saved license keys still could not be read. La
 const LICENSE_READ_TIMEOUT_MS = 10000
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.1',
+    date: 'November 30, 2026',
+    title: 'Practice logins stay as they are',
+    summary: 'The logins on play.techies.tools/northstar are easier to copy and are never translated.',
+    changes: [
+      'A browser translating the page leaves the usernames and passwords exactly as written.',
+      'One tap selects the whole login on older Safari too, without the column name.',
+    ],
+  },
+  {
     version: '0.14.0',
     date: 'November 30, 2026',
     title: 'One link to the Melapress practice site',
