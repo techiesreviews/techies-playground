@@ -49,10 +49,11 @@ The email label on the page ("Dev Tools → Email" in the dark bar at the bottom
 | Local Worker (`wrangler dev`, port 8799) | `curl -I` on `/northstar`, `/northstar/`, `/northstar/blueprint.json`, `/northstar/northstar.js`, `/nope` | 307 to `/northstar/`; page with CSP; JSON with CORS; module script; SPA index | As expected: 307 `Location: /northstar/`; 200 page with the CSP; 200 `application/json` with `Access-Control-Allow-Origin: *`; 200 `text/javascript`; SPA index for `/nope` | Executed |
 | T3 browser, local Worker, 390×844 and 1280×800 | Open `/northstar`, read the page, the button link and the console | Page renders, no CSP errors, button rewritten to the local origin | As expected; button link `https://playground.wordpress.net/?storage=temp&blueprint-url=http%3A%2F%2F127.0.0.1%3A8799%2Fnorthstar%2Fblueprint.json`; no console errors from the page | [phone-390.png](2026-11-30-northstar-practice-page/phone-390.png), [desktop-1280.png](2026-11-30-northstar-practice-page/desktop-1280.png) |
 | Public Playground, local Blueprint | Open the rewritten link while the local Worker ran | Not a valid end-to-end test (the local server is plain `http` on the tester's machine) | `Blueprint could not be downloaded … Failed to fetch` (`ERR_CONNECTION_REFUSED`; the local Worker had already stopped) | Executed; inconclusive by design. The end-to-end check runs on the preview after landing on `dev` (see the PR) |
+| Public Playground, Blueprint over HTTPS (T3 browser, 1280×800) | Pushed the branch and opened `https://playground.wordpress.net/?storage=temp&blueprint-url=` with the branch's `public/northstar/blueprint.json` on `raw.githubusercontent.com` (commit `6e7637d`, public, sends `Access-Control-Allow-Origin: *`), the same request shape the button makes | Northstar site loads signed in as lab_admin; Tools → Lab settings lists Challenge 01–04; Challenge 01's button works; Dev Tools → Email opens | As expected: "Northstar Computer Repair — fictional practice site", "Howdy, lab admin", 3 users; the first wp-admin visit showed WP Activity Log's setup prompt (the page's troubleshooting says choose No; No closed it); Tools → Lab settings showed Challenge 01–04; Challenge 01 answered "Challenge 01 ready. The original pages and accounts are unchanged."; Email opened "No emails yet" | Executed |
 
 ## Result
 
-The page, the Blueprint copy and the CORS header work locally and in tests. The public-Playground load of the Blueprint over HTTPS is checked on `preview-play.techies.tools/northstar` after landing; the PR records that browser run.
+The page, the Blueprint copy and the CORS header work locally and in tests, and the public Playground loads this Blueprint over HTTPS with a working lab (Lab settings, Challenge 01, the email viewer). The same run against `preview-play.techies.tools/northstar` itself can only happen after landing on `dev`; it is listed under follow-ups and recorded in the PR.
 
 ## Disposition and rationale
 
@@ -68,5 +69,6 @@ Kept. The short `?blueprint-url=` link is easy to put in video descriptions, the
 
 ## Follow-ups and open questions
 
+- Unproven until landing: the browser run on `https://preview-play.techies.tools/northstar` (button → Playground loads the preview's Blueprint through the Worker's CORS header → Lab settings 01–04 → Challenge 01 → Email). The PR records its result.
 - The links in the video descriptions are the lead's part of VID-84.
 - If the lab changes in the source folder, copy the new Blueprint here; the tests check the logins on the page against it.
