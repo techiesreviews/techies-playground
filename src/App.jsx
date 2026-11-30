@@ -155,6 +155,16 @@ const LICENSE_LIST_RETRY_ERROR = 'Saved license keys still could not be read. La
 const LICENSE_READ_TIMEOUT_MS = 10000
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.0',
+    date: 'November 30, 2026',
+    title: 'One link to the Melapress practice site',
+    summary: 'play.techies.tools/northstar opens the free Northstar Computer Repair practice site from the Melapress videos.',
+    changes: [
+      'One button opens the practice site in the public WordPress Playground, with nothing to install and no sign-up.',
+      'The page lists the four challenges, how to start one, the practice logins and where the site\'s emails go.',
+    ],
+  },
+  {
     version: '0.13.8',
     date: 'November 24, 2026',
     title: 'More accurate design comparisons',

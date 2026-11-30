@@ -247,6 +247,8 @@ Do not add secrets to:
 - Blueprint content;
 - test fixtures copied from real licenses.
 
+The Northstar practice Blueprint (`public/northstar/blueprint.json`) is public on purpose: its must-use plugin creates three administrators with passwords printed on the practice page. It must only run in throwaway Playground sites (`storage=temp`); never ship it as a downloadable plugin ZIP or install it on a real site.
+
 The stronger local-helper concept and its additional constraints are documented in [license-helper.md](license-helper.md), but it is not implemented.
 
 ## Uploaded plugin activation state
