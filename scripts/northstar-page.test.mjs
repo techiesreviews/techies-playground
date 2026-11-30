@@ -5,6 +5,7 @@ import worker from '../worker.js'
 import { NORTHSTAR_BLUEPRINT_PATH, northstarButtonHref, northstarLaunchUrl } from '../public/northstar/northstar.js'
 
 const page = readFileSync(new URL('../public/northstar/index.html', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../public/northstar/northstar.css', import.meta.url), 'utf8')
 const blueprint = JSON.parse(readFileSync(new URL('../public/northstar/blueprint.json', import.meta.url), 'utf8'))
 const text = page.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
@@ -68,12 +69,33 @@ test('the page names the four challenges, the start steps, the email viewer and 
   assert.doesNotMatch(text, /(?<!WP )Activity Log/, 'always "WP Activity Log"')
 })
 
-test('every login cell carries its column name, for the stacked layout on narrow screens and large text', () => {
-  const cells = [...page.matchAll(/<td\b([^>]*)>/g)].map((match) => match[1])
+test('each login cell has a hidden-from-screen-readers label and a separate secret, so a tap copies only the login', () => {
+  const cells = [...page.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((match) => match[1])
   assert.equal(cells.length, 6)
-  cells.forEach((attributes, index) => {
-    assert.match(attributes, new RegExp(`data-label="${index % 2 ? 'Password' : 'Username'}"`))
+  cells.forEach((inner, index) => {
+    const name = index % 2 ? 'Password' : 'Username'
+    assert.match(inner, new RegExp(`^<span class="cell-label" aria-hidden="true">${name}</span><span class="secret">[^<]+</span>$`))
   })
+  const rule = (selector) => css.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')} \\{([^}]*)\\}`))?.[1] ?? ''
+  assert.match(rule('.secret'), /user-select: all/)
+  assert.match(rule('.cell-label'), /user-select: none/)
+  assert.doesNotMatch(css, /attr\(data-label\)/, 'no label drawn inside the selectable text')
+  assert.doesNotMatch(rule('td'), /user-select/)
+})
+
+test('the logins table keeps its table roles when it stacks, and the challenge numbers are not read twice', () => {
+  assert.match(page, /<table role="table">/)
+  assert.equal([...page.matchAll(/<(?:thead|tbody) role="rowgroup">/g)].length, 2)
+  assert.equal([...page.matchAll(/<tr role="row">/g)].length, 4)
+  assert.equal([...page.matchAll(/<th scope="col" role="columnheader">/g)].length, 2)
+  assert.equal([...page.matchAll(/<td role="cell">/g)].length, 6)
+  assert.equal([...page.matchAll(/<span class="number" aria-hidden="true">0[1-4]<\/span>/g)].length, 4)
+})
+
+test('the start steps first take viewers from the front page to the dashboard, where Tools is', () => {
+  const steps = page.match(/<ol class="steps">([\s\S]*?)<\/ol>/)[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+  assert.equal(blueprint.landingPage, '/', 'the site opens on the front page')
+  assert.match(steps, /dashboard[\s\S]*Tools → Lab settings/i)
 })
 
 test('the practice logins on the page are the ones the lab blueprint creates', () => {

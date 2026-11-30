@@ -32,17 +32,18 @@
       <section aria-labelledby="challenges-title">
         <h2 id="challenges-title">The four challenges</h2>
         <ol class="challenges">
-          <li><span class="number">01</span><span><strong>Check a security warning</strong><span class="detail">Video 1</span></span></li>
-          <li><span class="number">02</span><span><strong>Find who changed the site</strong><span class="detail">WP Activity Log · Video 2</span></span></li>
-          <li><span class="number">03</span><span><strong>Password rules</strong><span class="detail">Melapress Login Security · Video 3</span></span></li>
-          <li><span class="number">04</span><span><strong>Two-step login</strong><span class="detail">WP 2FA · Video 4</span></span></li>
+          <li><span class="number" aria-hidden="true">01</span><span><strong>Check a security warning</strong><span class="detail">Video 1</span></span></li>
+          <li><span class="number" aria-hidden="true">02</span><span><strong>Find who changed the site</strong><span class="detail">WP Activity Log · Video 2</span></span></li>
+          <li><span class="number" aria-hidden="true">03</span><span><strong>Password rules</strong><span class="detail">Melapress Login Security · Video 3</span></span></li>
+          <li><span class="number" aria-hidden="true">04</span><span><strong>Two-step login</strong><span class="detail">WP 2FA · Video 4</span></span></li>
         </ol>
       </section>
 
       <section aria-labelledby="start-title">
         <h2 id="start-title">Start a challenge</h2>
         <ol class="steps">
-          <li>In WordPress, open <strong>Tools → Lab settings</strong>.</li>
+          <li>The site opens on its front page. In the black bar at the top, click <strong>Northstar Computer Repair</strong> (a house icon on phones) to open the dashboard.</li>
+          <li>In the dashboard, open <strong>Tools → Lab settings</strong>.</li>
           <li>Click the button for your challenge.</li>
         </ol>
         <p>Do the challenges in order, on the same site. Each one builds on the one before. If you close the tab, start again with Challenge 01.</p>
@@ -52,14 +53,14 @@
         <h2 id="logins-title">Practice logins</h2>
         <p>The site opens signed in as lab_admin. All three accounts start as administrators.</p>
         <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th scope="col">Username</th><th scope="col">Password</th></tr>
+          <table role="table">
+            <thead role="rowgroup">
+              <tr role="row"><th scope="col" role="columnheader">Username</th><th scope="col" role="columnheader">Password</th></tr>
             </thead>
-            <tbody>
-              <tr><td data-label="Username">lab_admin</td><td data-label="Password">Bramble-Lab-Only!2026</td></tr>
-              <tr><td data-label="Username">rescue_admin</td><td data-label="Password">Bramble-Rescue-Only!2026</td></tr>
-              <tr><td data-label="Username">repair_owner</td><td data-label="Password">Northstar-Owner-Only!2026</td></tr>
+            <tbody role="rowgroup">
+              <tr role="row"><td role="cell"><span class="cell-label" aria-hidden="true">Username</span><span class="secret">lab_admin</span></td><td role="cell"><span class="cell-label" aria-hidden="true">Password</span><span class="secret">Bramble-Lab-Only!2026</span></td></tr>
+              <tr role="row"><td role="cell"><span class="cell-label" aria-hidden="true">Username</span><span class="secret">rescue_admin</span></td><td role="cell"><span class="cell-label" aria-hidden="true">Password</span><span class="secret">Bramble-Rescue-Only!2026</span></td></tr>
+              <tr role="row"><td role="cell"><span class="cell-label" aria-hidden="true">Username</span><span class="secret">repair_owner</span></td><td role="cell"><span class="cell-label" aria-hidden="true">Password</span><span class="secret">Northstar-Owner-Only!2026</span></td></tr>
             </tbody>
           </table>
         </div>

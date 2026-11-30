@@ -274,7 +274,20 @@ td {
   overflow-wrap: normal;
   font-family: var(--font-mono);
   font-size: 0.875rem;
+}
+
+/* One tap selects the whole login and nothing else. */
+.secret {
   user-select: all;
+}
+
+/* The column name for the stacked layout below. Screen readers already hear the column header. */
+.cell-label {
+  display: none;
+  color: var(--ink-faint);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  user-select: none;
 }
 
 @media (max-width: 39.99rem) {
@@ -290,7 +303,8 @@ td {
 
 /* When the table's box is narrow for its text (small phones, or large text on any phone), each
    login stacks: the column name, the username, then the password, so nothing scrolls sideways.
-   The query is in rem, so it follows the reader's text size. */
+   The query is in rem, so it follows the reader's text size. The table elements carry explicit
+   ARIA roles in the HTML, because some browsers drop table semantics when the display changes. */
 @container (max-width: 18rem) {
   thead {
     position: absolute;
@@ -320,12 +334,8 @@ td {
     padding-block: 0.25rem;
   }
 
-  td::before {
-    content: attr(data-label);
+  .cell-label {
     display: block;
-    color: var(--ink-faint);
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
   }
 }
 
