@@ -98,6 +98,13 @@ test('the start steps first take viewers from the front page to the dashboard, w
   assert.match(steps, /dashboard[\s\S]*Tools → Lab settings/i)
 })
 
+test('the start steps give the phone route: the gauge icon on the front page, then Menu before Tools', () => {
+  const steps = page.match(/<ol class="steps">([\s\S]*?)<\/ol>/)[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+  assert.match(steps, /On a phone, tap the gauge icon/, 'on the front page the black-bar control is the dashboard gauge')
+  assert.match(steps, /On a phone, first tap Menu [^.]*Tools/, 'in the dashboard on a phone, Tools sits behind Menu')
+  assert.doesNotMatch(steps, /house/i, 'the house icon only appears once you are already in the dashboard')
+})
+
 test('the practice logins on the page are the ones the lab blueprint creates', () => {
   const lab = blueprint.steps.find((step) => step.step === 'writeFile').data
   for (const [login, password] of [
