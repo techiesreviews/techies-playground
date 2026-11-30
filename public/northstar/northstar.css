@@ -254,7 +254,6 @@ tbody tr {
 td {
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  white-space: nowrap;
   user-select: all;
 }
 
