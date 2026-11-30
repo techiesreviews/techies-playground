@@ -254,8 +254,19 @@ tbody tr {
 td {
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   user-select: all;
+}
+
+@media (max-width: 39.99rem) {
+  th,
+  td {
+    padding-inline: 0.75rem;
+  }
+
+  td {
+    font-size: 0.8125rem;
+  }
 }
 
 @media (min-width: 40rem) {

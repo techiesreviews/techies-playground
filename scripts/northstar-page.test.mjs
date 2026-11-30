@@ -71,6 +71,7 @@ test('the blueprint is the Northstar lab: the mu-plugin, the three free plugins,
   const write = blueprint.steps.find((step) => step.step === 'writeFile')
   assert.equal(write.path, '/wordpress/wp-content/mu-plugins/bramble-lab.php')
   assert.match(write.data, /Plugin Name: Northstar Computer Repair/)
+  assert.ok(write.data.includes("add_management_page('Lab settings'"), 'the page tells viewers to open Tools → Lab settings')
   const slugs = blueprint.steps.filter((step) => step.step === 'installPlugin').map((step) => step.pluginData.slug)
   assert.deepEqual(slugs.sort(), ['melapress-login-security', 'wp-2fa', 'wp-security-audit-log'])
   assert.deepEqual(blueprint.steps.at(-1), { step: 'login', username: 'lab_admin', password: 'Bramble-Lab-Only!2026' })

@@ -12,5 +12,7 @@ export function northstarLaunchUrl(origin) {
 
 if (typeof document !== 'undefined') {
   const button = document.getElementById('open-practice-site')
-  if (button) button.href = northstarLaunchUrl(location.origin)
+  // The public Playground cannot fetch a Blueprint from a plain-http origin (a local dev server),
+  // so those keep the production link.
+  if (button && location.protocol === 'https:') button.href = northstarLaunchUrl(location.origin)
 }
