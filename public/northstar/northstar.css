@@ -284,6 +284,7 @@ td {
 
 /* One tap selects the whole login and nothing else. */
 .secret {
+  -webkit-user-select: all;
   user-select: all;
 }
 
@@ -293,6 +294,7 @@ td {
   color: var(--ink-faint);
   font-family: var(--font-sans);
   font-size: 0.8125rem;
+  -webkit-user-select: none;
   user-select: none;
 }
 

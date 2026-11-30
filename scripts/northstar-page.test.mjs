@@ -74,10 +74,10 @@ test('each login cell has a hidden-from-screen-readers label and a separate secr
   assert.equal(cells.length, 6)
   cells.forEach((inner, index) => {
     const name = index % 2 ? 'Password' : 'Username'
-    assert.match(inner, new RegExp(`^<span class="cell-label" aria-hidden="true">${name}</span><span class="secret">[^<]+</span>$`))
+    assert.match(inner, new RegExp(`^<span class="cell-label" aria-hidden="true">${name}</span><span class="secret" translate="no">[^<]+</span>$`))
   })
   const rule = (selector) => css.match(new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')} \\{([^}]*)\\}`))?.[1] ?? ''
-  assert.match(rule('.secret'), /user-select: all/)
+  assert.match(rule('.secret'), /-webkit-user-select: all;\s*user-select: all/)
   assert.match(rule('.cell-label'), /user-select: none/)
   assert.doesNotMatch(css, /attr\(data-label\)/, 'no label drawn inside the selectable text')
   assert.doesNotMatch(rule('td'), /user-select/)
