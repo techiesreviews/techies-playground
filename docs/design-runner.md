@@ -85,6 +85,9 @@ are embedded from local WOFF2 files, along with the stylesheet and comparison sc
 The four PNGs stay beside the HTML. It opens via `file://` without fetching JSON or
 external fonts and follows the viewer's light/dark preference. Decorative animations
 are disabled with reduced motion; screen readers receive each final stat as text.
+The misses, plugin and block-mix lists hide their markers and carry `role="list"`, so
+Safari with VoiceOver still reads them as lists with a count; the speed bars stay one
+labelled picture (`role="img"`).
 Without JavaScript, a static fallback exposes the complete original/copy pictures
 at both captured widths, with direct PNG links. Missing capture sizes are disabled
 in the device switch; they never silently display another size. Controls and stat
