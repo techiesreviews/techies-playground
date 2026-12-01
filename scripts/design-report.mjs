@@ -136,7 +136,7 @@ function missesSection(vm) {
     body = `<div class="card"><div class="empty"><h3>${vm.status === 'fail' ? 'Nothing to report' : 'Nothing was missed'}</h3><p>${vm.rebuilt ? 'No missing details were recorded. Inspect the pictures when available.' : 'The page has not been rebuilt, so there is nothing to compare.'}</p></div></div>`
   } else {
     body = `<div class="card misses" style="padding-inline:0">
-      <ol>${vm.items.map((i) => `<li class="miss"><div class="miss-top"><p class="miss-title">${esc(i.title)}</p>
+      <ol role="list">${vm.items.map((i) => `<li class="miss"><div class="miss-top"><p class="miss-title">${esc(i.title)}</p>
         <span class="pill" data-tone="${i.visible ? 'warn' : 'idle'}">${i.visible ? 'You can see it' : i.kind === 'block-limit' ? 'Not visible' : i.kind === 'semantic' ? 'Heading structure' : 'Noted by the AI'}</span></div>
         ${i.why ? `<p class="miss-why">${esc(i.why)}</p>` : ''}</li>`).join('')}</ol>
       <details class="disclose"><summary>Show the original technical wording</summary>
@@ -192,7 +192,7 @@ function pluginCard(vm) {
   const type = { plugin: 'Plugin', 'mu-plugin': 'Always-on plugin' }
   return `<div class="card tester">${head}
     <p class="small muted">Time each plugin spent while WordPress built the page.</p>
-    <ul class="plugins">${rows.map((r) => `<li class="plugin"><div class="plugin-top"><span class="plugin-name">${esc(r.name)}</span><span class="plugin-time">${ms(r.seconds)}</span></div>
+    <ul class="plugins" role="list">${rows.map((r) => `<li class="plugin"><div class="plugin-top"><span class="plugin-name">${esc(r.name)}</span><span class="plugin-time">${ms(r.seconds)}</span></div>
       <div class="meter" style="--w:${Math.max(2, (r.seconds / top) * 100)}%;--fill:var(--accent)" aria-hidden="true"><i></i></div>
       <span class="plugin-type">${type[r.type] || esc(r.type)}</span></li>`).join('')}</ul>
     <p class="note">Query Monitor is one of the two testers, so its time is mostly the cost of measuring.</p>
@@ -248,7 +248,7 @@ function mixSection(vm) {
       <div class="mix-head"><p class="stat-num num" style="font-family:var(--font-display);font-size:var(--fs-figure);line-height:1">${total} <small style="font-size:.45em;color:var(--ink-2);font-family:var(--font-ui)">blocks</small></p>
         <p class="small muted">${vm.report.design.native.invalidBlocks === 0 ? 'All of them are valid, so the editor opens them without warnings.' : `${vm.report.design.native.invalidBlocks} need fixing.`}</p></div>
       <div class="mix-bar" role="img" aria-label="${rows.map(([k, v]) => `${(BLOCK_NAMES[k] || [k])[0]}: ${v}`).join(', ')}">${rows.map(([k, v], i) => `<i style="--n:${v};--c:${shade(i)}"></i>`).join('')}</div>
-      <ul class="mix-list">${rows.map(([k, v], i) => `<li><span class="sw" style="--c:${shade(i)}" aria-hidden="true"></span><span>${esc((BLOCK_NAMES[k] || [k])[0])} <span class="caption">· ${esc((BLOCK_NAMES[k] || ['', ''])[1])}</span></span><b>${v}</b><span class="share">${Math.round((v / total) * 100)}%</span></li>`).join('')}</ul>
+      <ul class="mix-list" role="list">${rows.map(([k, v], i) => `<li><span class="sw" style="--c:${shade(i)}" aria-hidden="true"></span><span>${esc((BLOCK_NAMES[k] || [k])[0])} <span class="caption">· ${esc((BLOCK_NAMES[k] || ['', ''])[1])}</span></span><b>${v}</b><span class="share">${Math.round((v / total) * 100)}%</span></li>`).join('')}</ul>
     </div></section>`
 }
 

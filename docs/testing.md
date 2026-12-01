@@ -47,7 +47,8 @@ Home/End checks at both widths and themes verify a 44 px hit-testable handle and
 unclipped focus ring, with endpoint screenshots and `slider-ends.json`.
 `scripts/design-runner.test.mjs` also covers visible layout notes (including mixed
 semantic/layout notes), neutral notes when captures meet the 99% threshold, and
-98.96/98.99/99/100% display boundaries in all score locations. The browser check
+98.96/98.99/99/100% display boundaries in all score locations, and checks that every
+marker-less list keeps `role="list"` (the speed bars keep `role="img"`). The browser check
 also verifies that switching to the phone keeps the footer never above its measured score.
 It uses injected tester observations and no private run data, AI or WordPress. The
 before/prototype/after comparison evidence is in
