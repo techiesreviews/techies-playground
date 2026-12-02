@@ -69,7 +69,7 @@ jobs:
                 echo "wrangler_env="
                 echo "launcher_url=https://play.techies.tools"
                 echo "playground_origin=https://wp.techies.tools"
-                echo "launcher_origins=--launcher-origin https://play.techies.tools --launcher-origin https://csm.techies.review"
+                echo "launcher_origins=--launcher-origin https://play.techies.tools --launcher-origin https://csm.techies.review --launcher-origin https://techies.review"
               } >> "$GITHUB_OUTPUT"
               ;;
             preview)
