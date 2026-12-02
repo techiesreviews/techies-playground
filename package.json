@@ -31,6 +31,7 @@
   },
   "overrides": {
     "sharp": "0.35.5",
-    "isomorphic-git": "1.38.6"
+    "isomorphic-git": "1.38.8",
+    "ws": "8.23.0"
   }
 }
