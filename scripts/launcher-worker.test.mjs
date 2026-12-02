@@ -46,13 +46,16 @@ test('the old Northstar address is gone: not found, with no redirect and no laun
         assert.equal(response.status, 404, `${method} ${host}${path}`)
         assert.equal(response.headers.get('Location'), null, `${method} ${host}${path}`)
         assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff', `${method} ${host}${path}`)
+        assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN', `${method} ${host}${path}`)
+        assert.deepEqual(directives(response)['frame-ancestors'], ["'self'"], `${method} ${host}${path}`)
+        assert.equal(response.headers.get('Access-Control-Allow-Origin'), null, `${method} ${host}${path}`)
       }
     }
   }
   assert.equal(assetRequests, 0, 'the SPA fallback never answers the old address')
 })
 
-test('the old Northstar Blueprint is no longer readable from other origins', async () => {
+test('no launcher path is readable from other origins', async () => {
   for (const host of ['https://play.techies.tools', 'https://preview-play.techies.tools']) {
     for (const path of ['/', '/recipes/starter.recipe.json']) {
       const response = await worker.fetch(new Request(`${host}${path}`), env)

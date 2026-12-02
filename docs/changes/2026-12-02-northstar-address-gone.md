@@ -33,11 +33,12 @@ After the practice page was removed, `/northstar` and `/northstar/` redirected (
 | Environment | Procedure/command | Expected | Actual | Evidence |
 | --- | --- | --- | --- | --- |
 | Node test runner | `node --test scripts/launcher-worker.test.mjs` with the new test, before the Worker change | The 404 test fails | Fails: `301 !== 404` | Executed |
-| Node test runner | Same, after the change | All pass | See the PR | Executed |
+| Node test runner | Same, after the change | All pass | 6 tests, 6 pass, 0 fail | Executed |
+| Node test runner | `npm test` | Pass | 437 tests, 437 pass, 0 fail | Executed |
 
 ## Result
 
-`play.techies.tools/northstar` no longer exists; the course is only on `csm.techies.review`.
+`play.techies.tools/northstar` no longer exists; the course is only on `csm.techies.review`. A browser that followed the 0.14.2 redirect may remember it (a 301 is cached), which still lands on the course.
 
 ## Disposition and rationale
 
