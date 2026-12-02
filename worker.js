@@ -2,10 +2,11 @@
 // uses the preview host, every other hostname the production one. The public Playground
 // stays allowed for the one-line switch back in src/lib/playground-host.js.
 const PUBLIC_PLAYGROUND = 'https://playground.wordpress.net'
-// The old Northstar practice page moved to the Melapress course; links in video descriptions
-// still point at /northstar, so both forms of that address redirect there for good.
-const MELAPRESS_COURSE = 'https://csm.techies.review/learn/melapress/'
-const MOVED_TO_COURSE = new Set(['/northstar', '/northstar/'])
+// The old Northstar practice page is gone for good (the course lives on csm.techies.review):
+// /northstar and everything under it answer 404 instead of the launcher's SPA fallback.
+function isRemovedNorthstarPath(pathname) {
+  return pathname === '/northstar' || pathname.startsWith('/northstar/')
+}
 
 function playgroundHostFor(hostname) {
   return hostname === 'preview-play.techies.tools' ? 'https://preview-wp.techies.tools' : 'https://wp.techies.tools'
@@ -38,10 +39,9 @@ function securityHeaders(playgroundHost) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
-    if (MOVED_TO_COURSE.has(url.pathname)) {
-      return new Response(null, { status: 301, headers: { Location: MELAPRESS_COURSE } })
-    }
-    const response = await env.ASSETS.fetch(request)
+    const response = isRemovedNorthstarPath(url.pathname)
+      ? new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
+      : await env.ASSETS.fetch(request)
     const secured = new Response(response.body, response)
     for (const [name, value] of Object.entries(securityHeaders(playgroundHostFor(url.hostname)))) {
       secured.headers.set(name, value)

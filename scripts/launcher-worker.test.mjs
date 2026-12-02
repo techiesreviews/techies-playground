@@ -36,24 +36,25 @@ test('both launchers keep the public Playground allowed for the switch back', as
   }
 })
 
-test('the old Northstar practice page addresses send visitors to the Melapress course for good', async () => {
+test('the old Northstar address is gone: not found, with no redirect and no launcher', async () => {
   let assetRequests = 0
   const countingEnv = { ASSETS: { fetch: async () => { assetRequests += 1; return new Response('<!doctype html>') } } }
   for (const host of ['https://play.techies.tools', 'https://preview-play.techies.tools']) {
-    for (const path of ['/northstar', '/northstar/', '/northstar?ref=video']) {
+    for (const path of ['/northstar', '/northstar/', '/northstar?ref=video', '/northstar/blueprint.json', '/northstar/index.html']) {
       for (const method of ['GET', 'HEAD']) {
         const response = await worker.fetch(new Request(`${host}${path}`, { method }), countingEnv)
-        assert.equal(response.status, 301, `${method} ${host}${path}`)
-        assert.equal(response.headers.get('Location'), 'https://csm.techies.review/learn/melapress/', `${method} ${host}${path}`)
+        assert.equal(response.status, 404, `${method} ${host}${path}`)
+        assert.equal(response.headers.get('Location'), null, `${method} ${host}${path}`)
+        assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff', `${method} ${host}${path}`)
       }
     }
   }
-  assert.equal(assetRequests, 0, 'the SPA fallback never answers the old page addresses')
+  assert.equal(assetRequests, 0, 'the SPA fallback never answers the old address')
 })
 
 test('the old Northstar Blueprint is no longer readable from other origins', async () => {
   for (const host of ['https://play.techies.tools', 'https://preview-play.techies.tools']) {
-    for (const path of ['/northstar/blueprint.json', '/', '/recipes/starter.recipe.json']) {
+    for (const path of ['/', '/recipes/starter.recipe.json']) {
       const response = await worker.fetch(new Request(`${host}${path}`), env)
       assert.equal(response.headers.get('Access-Control-Allow-Origin'), null, path)
     }

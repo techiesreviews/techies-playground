@@ -20,7 +20,7 @@ It has no Figma input, other builders, scheduling, public endpoint or hosted pai
 
 ## Old Northstar address
 
-`/northstar` and `/northstar/` permanently redirect (301) to the Melapress course at `https://csm.techies.review/learn/melapress/`, so old links in video descriptions still land on the course. The launcher never answers those two addresses, and the site serves no practice page or practice Blueprint.
+`/northstar` and every path under `/northstar/` answer 404. The address does not exist any more and sends nobody anywhere; the Melapress course lives only on `csm.techies.review`. The launcher never answers those paths, and the site serves no practice page or practice Blueprint.
 
 ## 1. Application shell
 
