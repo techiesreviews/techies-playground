@@ -293,3 +293,16 @@ test('phone-only captures select the real phone image and disable desktop', () =
   assert.match(html, /value="phone"[^>]*checked/)
   assert.match(html, /class="viewer" data-view="phone"[\s\S]*?class="orig" src="reference-390\.png"/)
 })
+
+test('every list without markers keeps its list role, so VoiceOver still reads the count', () => {
+  const html = designReportHTML({
+    ai: { status: 'completed' }, startedAt: '2026-01-01T00:00:00Z', finishedAt: '2026-01-01T00:01:00Z', job: { queuedAt: '2026-01-01T00:00:00Z' },
+    design: { status: 'completed', misses: ['The sample title was not rebuilt as an H1 heading.'], captures: [], native: { status: 'completed', invalidBlocks: 0, inventory: { 'core/group': 2, 'core/paragraph': 3 } } },
+    queryMonitor: { status: 'completed', warmSeconds: { median: 0.1, min: 0.09, max: 0.11 }, observations: [{ phase: 'cold', time: 0.2 }, { phase: 'warm', time: 0.1, queries: 4, slowQueries: 0, memory: 1048576, memoryLimit: 4194304 }] },
+    codeProfiler: { status: 'completed', profileId: 'p1', tier: 'free', attribution: [{ name: 'Query Monitor', type: 'plugin', seconds: 0.01 }] },
+  })
+  const lists = html.match(/<(?:ol|ul)\b[^>]*>/g)
+  for (const list of ['<ol', '<ul class="plugins"', '<ul class="mix-list"', '<ul class="runs"']) assert.ok(lists.some((tag) => tag.startsWith(list)), `${list} is rendered`)
+  // The stylesheet turns off markers on every ol and ul. The speed bars are one labelled picture, so they stay role="img".
+  for (const tag of lists) assert.match(tag, tag.startsWith('<ul class="runs"') ? /\brole="img"/ : /\brole="list"/, `${tag} keeps its role`)
+})

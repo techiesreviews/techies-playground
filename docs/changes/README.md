@@ -33,7 +33,10 @@ Prefer, in order:
 
 ## Index
 
+- [2026-12-02-isomorphic-git-and-ws-overrides.md](2026-12-02-isomorphic-git-and-ws-overrides.md) — overrides isomorphic-git 1.38.8 and ws 8.23.0 above new high advisories that blocked every deploy; supersedes the 1.38.6 override.
+- [2026-12-02-csm-course-embeds-playground-host.md](2026-12-02-csm-course-embeds-playground-host.md) — production `wp.techies.tools` also lets the password-protected Melapress course at `csm.techies.review` frame it, so the course's lab no longer opens on the public Playground (VID-88).
 - [2026-11-30-northstar-practice-page.md](2026-11-30-northstar-practice-page.md) — short `/northstar` page that opens the Melapress practice site in the public Playground through a `blueprint-url` link (VID-84).
+- [2026-12-01-design-report-list-roles.md](2026-12-01-design-report-list-roles.md) — marker-less lists in the local design report keep `role="list"`, so Safari with VoiceOver still reads their count (TOOLS-507).
 - [2026-11-25-shared-wordpress-org-artwork-check.md](2026-11-25-shared-wordpress-org-artwork-check.md) — plugin and theme directories share one artwork check, each naming its own image host; no behaviour change (TOOLS-422).
 - [2026-11-24-design-report-review-fixes.md](2026-11-24-design-report-review-fixes.md) — visible layout notes, honest 99% boundary scores, and unclipped slider endpoints (TOOLS-457).
 - [2026-11-24-design-report-look.md](2026-11-24-design-report-look.md) — approved offline results-page layout, saved display states, plain-word notes and public-fixture comparison evidence (TOOLS-450).
