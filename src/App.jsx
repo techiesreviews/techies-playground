@@ -155,6 +155,15 @@ const LICENSE_LIST_RETRY_ERROR = 'Saved license keys still could not be read. La
 const LICENSE_READ_TIMEOUT_MS = 10000
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.3',
+    date: 'December 2, 2026',
+    title: 'The old practice address is gone',
+    summary: 'play.techies.tools/northstar no longer exists. The Melapress course lives only on csm.techies.review.',
+    changes: [
+      'play.techies.tools/northstar now shows "Not found" instead of sending you on to the course.',
+    ],
+  },
+  {
     version: '0.14.2',
     date: 'December 2, 2026',
     title: 'The practice site moved to the course',
