@@ -40,7 +40,7 @@ Kept: the smallest change that lets the course open its lab at its new address.
 
 ## Documentation impact
 
-`docs/architecture.md` (Playground host row and the `/northstar` note) name the new course address; `scripts/deploy-workflow.test.mjs` checks the production list; supersedes the follow-up in [2026-12-02-csm-course-embeds-playground-host.md](2026-12-02-csm-course-embeds-playground-host.md).
+`docs/architecture.md` (Playground host row and the `/northstar` note) and `docs/rebuild-spec.md` (the `/northstar` rule) name the new course address; `scripts/deploy-workflow.test.mjs` checks the production list and `scripts/prepare-playground-host.test.mjs` checks the `frame-ancestors` header built from it; every page on techies.review can now frame the host, which is acceptable because browsers partition the host's storage per top-level site; supersedes the follow-up in [2026-12-02-csm-course-embeds-playground-host.md](2026-12-02-csm-course-embeds-playground-host.md).
 
 ## Follow-ups and open questions
 
