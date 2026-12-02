@@ -33,6 +33,7 @@ Prefer, in order:
 
 ## Index
 
+- [2026-12-02-csm-course-embeds-playground-host.md](2026-12-02-csm-course-embeds-playground-host.md) — production `wp.techies.tools` also lets the password-protected Melapress course at `csm.techies.review` frame it, so the course's lab no longer opens on the public Playground (VID-88).
 - [2026-11-30-northstar-practice-page.md](2026-11-30-northstar-practice-page.md) — short `/northstar` page that opens the Melapress practice site in the public Playground through a `blueprint-url` link (VID-84).
 - [2026-12-01-design-report-list-roles.md](2026-12-01-design-report-list-roles.md) — marker-less lists in the local design report keep `role="list"`, so Safari with VoiceOver still reads their count (TOOLS-507).
 - [2026-11-25-shared-wordpress-org-artwork-check.md](2026-11-25-shared-wordpress-org-artwork-check.md) — plugin and theme directories share one artwork check, each naming its own image host; no behaviour change (TOOLS-422).
