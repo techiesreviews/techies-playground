@@ -219,6 +219,14 @@ test('headers allow framing only by the launcher and cache hashed assets for a y
   assert.match(headers, /\n\/wp-cli\.phar\n {2}Access-Control-Allow-Origin: \*\n/)
 })
 
+test('headers let every production launcher frame the host, the course on techies.review included', () => {
+  const headers = buildHeaders({
+    launcherOrigins: ['https://play.techies.tools', 'https://csm.techies.review', 'https://techies.review'],
+    wordpressDirectories: [],
+  })
+  assert.match(headers, /^\/\*\n {2}Content-Security-Policy: frame-ancestors 'self' https:\/\/play\.techies\.tools https:\/\/csm\.techies\.review https:\/\/techies\.review\n/)
+})
+
 test('WP-CLI downloads from the Playground host instead of playground.wordpress.net', () => {
   const upstream = 'const r = {\n  url: "https://playground.wordpress.net/wp-cli.phar"\n}, e = \'https://playground.wordpress.net/wp-cli.phar\';'
   // The client runs in the launcher's page, so it finds the host from its own file's URL.
