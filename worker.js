@@ -2,7 +2,7 @@
 // uses the preview host, every other hostname the production one. The public Playground
 // stays allowed for the one-line switch back in src/lib/playground-host.js.
 const PUBLIC_PLAYGROUND = 'https://playground.wordpress.net'
-// The old Northstar practice page is gone for good (the course lives on csm.techies.review):
+// The old Northstar practice page is gone for good (the course lives on techies.review/learn/cybersecurity/):
 // /northstar and everything under it answer 404 instead of the launcher's SPA fallback.
 function isRemovedNorthstarPath(pathname) {
   return pathname === '/northstar' || pathname.startsWith('/northstar/')

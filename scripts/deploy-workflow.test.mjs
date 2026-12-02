@@ -141,10 +141,10 @@ test('the Playground core patch keeps request bodies when the browser cannot str
   assert.ok(patch.includes('bodyToBuffer: streamBody ? undefined : outboundBodyStream'), 'the TCP fetch buffers the body instead of streaming it')
 })
 
-test('production wp.techies.tools lets play.techies.tools and the csm.techies.review course embed it', async () => {
+test('production wp.techies.tools lets play.techies.tools and the cybersecurity course embed it', async () => {
   const source = await readFile(workflowPath, 'utf8')
   const line = /^\s+echo "launcher_origins=(.*)"$/m.exec(source.slice(source.indexOf('production)'), source.indexOf('preview)')))
   assert.ok(line, 'the production case sets launcher_origins')
   const origins = [...line[1].matchAll(/--launcher-origin (\S+)/g)].map((match) => match[1])
-  assert.deepEqual(origins, ['https://play.techies.tools', 'https://csm.techies.review'])
+  assert.deepEqual(origins, ['https://play.techies.tools', 'https://csm.techies.review', 'https://techies.review'])
 })
