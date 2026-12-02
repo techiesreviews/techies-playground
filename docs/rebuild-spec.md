@@ -20,7 +20,7 @@ It has no Figma input, other builders, scheduling, public endpoint or hosted pai
 
 ## Old Northstar address
 
-`/northstar` and every path under `/northstar/` answer 404. The address does not exist any more and sends nobody anywhere; the Melapress course lives only on `csm.techies.review`. The launcher never answers those paths, and the site serves no practice page or practice Blueprint.
+`/northstar` and every path under `/northstar/` answer 404. The address does not exist any more and sends nobody anywhere; the cybersecurity course lives at `https://techies.review/learn/cybersecurity/`, and `csm.techies.review` forwards there. The launcher never answers those paths, and the site serves no practice page or practice Blueprint.
 
 ## 1. Application shell
 
