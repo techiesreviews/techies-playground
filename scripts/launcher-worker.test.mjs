@@ -35,3 +35,34 @@ test('both launchers keep the public Playground allowed for the switch back', as
     assert.deepEqual(csp['frame-ancestors'], ["'self'"])
   }
 })
+
+test('the old Northstar practice page addresses send visitors to the Melapress course for good', async () => {
+  let assetRequests = 0
+  const countingEnv = { ASSETS: { fetch: async () => { assetRequests += 1; return new Response('<!doctype html>') } } }
+  for (const host of ['https://play.techies.tools', 'https://preview-play.techies.tools']) {
+    for (const path of ['/northstar', '/northstar/', '/northstar?ref=video']) {
+      for (const method of ['GET', 'HEAD']) {
+        const response = await worker.fetch(new Request(`${host}${path}`, { method }), countingEnv)
+        assert.equal(response.status, 301, `${method} ${host}${path}`)
+        assert.equal(response.headers.get('Location'), 'https://csm.techies.review/learn/melapress/', `${method} ${host}${path}`)
+      }
+    }
+  }
+  assert.equal(assetRequests, 0, 'the SPA fallback never answers the old page addresses')
+})
+
+test('the old Northstar Blueprint is no longer readable from other origins', async () => {
+  for (const host of ['https://play.techies.tools', 'https://preview-play.techies.tools']) {
+    for (const path of ['/northstar/blueprint.json', '/', '/recipes/starter.recipe.json']) {
+      const response = await worker.fetch(new Request(`${host}${path}`), env)
+      assert.equal(response.headers.get('Access-Control-Allow-Origin'), null, path)
+    }
+  }
+})
+
+test('other addresses that only start with northstar still reach the app', async () => {
+  for (const path of ['/northstarter', '/northstar-old']) {
+    const response = await worker.fetch(new Request(`https://play.techies.tools${path}`), env)
+    assert.equal(response.status, 200, path)
+  }
+})

@@ -33,6 +33,7 @@ Prefer, in order:
 
 ## Index
 
+- [2026-12-02-northstar-page-removed.md](2026-12-02-northstar-page-removed.md) — the Northstar practice page and its public Blueprint are removed; `/northstar` and `/northstar/` redirect (301) to the Melapress course on `csm.techies.review`; supersedes the 2026-11-30 page record.
 - [2026-12-02-isomorphic-git-and-ws-overrides.md](2026-12-02-isomorphic-git-and-ws-overrides.md) — overrides isomorphic-git 1.38.8 and ws 8.23.0 above new high advisories that blocked every deploy; supersedes the 1.38.6 override.
 - [2026-12-02-csm-course-embeds-playground-host.md](2026-12-02-csm-course-embeds-playground-host.md) — production `wp.techies.tools` also lets the password-protected Melapress course at `csm.techies.review` frame it, so the course's lab no longer opens on the public Playground (VID-88).
 - [2026-11-30-northstar-practice-page.md](2026-11-30-northstar-practice-page.md) — short `/northstar` page that opens the Melapress practice site in the public Playground through a `blueprint-url` link (VID-84).
