@@ -29,6 +29,7 @@ Adding `https://techies.review` to the production `launcher_origins` lets the co
 | Environment | Procedure/command | Expected | Actual | Evidence |
 | --- | --- | --- | --- | --- |
 | Local, Node | `node --test scripts/deploy-workflow.test.mjs` | Passes with the three production origins | 10 passed, 0 failed | Test output |
+| Local, Node | `node --test scripts/prepare-playground-host.test.mjs scripts/deploy-workflow.test.mjs` | The built `/*` rule reads `frame-ancestors 'self' https://play.techies.tools https://csm.techies.review https://techies.review` | 30 passed, 0 failed | Test output |
 
 ## Result
 
@@ -36,11 +37,11 @@ The production host will allow `techies.review` once released to `main`.
 
 ## Disposition and rationale
 
-Kept: the smallest change that lets the course open its lab at its new address.
+Kept: the smallest change that lets the course open its lab at its new address. `frame-ancestors` takes origins, not paths, so every page on techies.review may now frame the host. Reasoning, not tested here: browsers partition the host's storage per top-level site, so a page on techies.review sees none of the saved sites or licence keys kept under play.techies.tools.
 
 ## Documentation impact
 
-`docs/architecture.md` (Playground host row and the `/northstar` note) and `docs/rebuild-spec.md` (the `/northstar` rule) name the new course address; `scripts/deploy-workflow.test.mjs` checks the production list and `scripts/prepare-playground-host.test.mjs` checks the `frame-ancestors` header built from it; every page on techies.review can now frame the host, which is acceptable because browsers partition the host's storage per top-level site; supersedes the follow-up in [2026-12-02-csm-course-embeds-playground-host.md](2026-12-02-csm-course-embeds-playground-host.md).
+`docs/architecture.md` (Playground host row and the `/northstar` note) and `docs/rebuild-spec.md` (the `/northstar` rule) name the new course address; `scripts/deploy-workflow.test.mjs` checks the production list and `scripts/prepare-playground-host.test.mjs` checks the `frame-ancestors` header built from it; supersedes the follow-up in [2026-12-02-csm-course-embeds-playground-host.md](2026-12-02-csm-course-embeds-playground-host.md).
 
 ## Follow-ups and open questions
 
