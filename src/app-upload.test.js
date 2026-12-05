@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
 import { createPackageUploadQueue, detectPackageType, liveUploadOutcome } from './lib/package-upload.js'
 import { installUploadedPlugin } from './lib/uploaded-plugins.js'
+import { licenseListUnavailable } from './lib/license-list.js'
 
 const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
 
@@ -50,7 +51,7 @@ for (const failure of ['checks', 'navigation']) {
       launchedRecipeRef: { current: { plugins: [] } }, selectUploadedPlugin: () => ({ plugins: ['example'] }),
       checksInSetup: () => failure === 'checks' ? [{}] : [], setLaunchedChecks() {},
       licenseStorageRef: { current: { records: [], error: '', loading: false } },
-      licenseListUnavailable: (current) => current.records === null || Boolean(current.error) || current.loading,
+      licenseListUnavailable,
       packagesWithSavedKeys: (records) => new Set((records || []).map((record) => record.pluginId)),
       CHECKS_PLUGIN_PATH: '/checks.php', CHECKS_PLUGIN: '<?php',
     })
@@ -77,7 +78,7 @@ test('a post-install navigation problem keeps the upload headline accurate and p
     launchedRecipeRef: { current: { plugins: [] } }, selectUploadedPlugin: () => ({ plugins: ['example'] }),
     checksInSetup: () => [], setLaunchedChecks() {},
     licenseStorageRef: { current: { records: [], error: '', loading: false } },
-    licenseListUnavailable: (current) => current.records === null || Boolean(current.error) || current.loading,
+    licenseListUnavailable,
     packagesWithSavedKeys: (records) => new Set((records || []).map((record) => record.pluginId)),
     detectPackageType: async () => 'plugin', normalizePluginId: () => 'example',
     getPlugin: async () => null, savePlugin: async () => {}, pluginLabelFromFilename: () => 'Example', extractVersionHint: () => '',
@@ -127,7 +128,7 @@ test('TOOLS-438: open-site plugin install reports unreadable or loading license 
       launchedRecipeRef: { current: { plugins: [] } }, selectUploadedPlugin: (current, id) => ({ plugins: [...current.plugins, id] }),
       checksInSetup: () => [], setLaunchedChecks() {},
       licenseStorageRef: { current: storageState },
-      licenseListUnavailable: (current) => current.records === null || Boolean(current.error) || current.loading,
+      licenseListUnavailable,
       packagesWithSavedKeys: () => new Set(),
       isVaultSessionUnlocked: () => true,
       fillSavedLicenseKeys: async () => { fillCalls += 1; return [] },
@@ -158,7 +159,7 @@ test('TOOLS-438: open-site plugin install keeps checks waiting without probing F
     CHECKS_PLUGIN_PATH: '/checks.php', CHECKS_PLUGIN: '<?php',
     MEASURE_PLUGIN_PATH: '/measure.php', MEASURE_PLUGIN: '<?php',
     licenseStorageRef: { current: { records: null, error: 'Saved license keys could not be read.', loading: false } },
-    licenseListUnavailable: (current) => current.records === null || Boolean(current.error) || current.loading,
+    licenseListUnavailable,
     packagesWithSavedKeys: () => new Set(),
     readFreemiusLicenses: async () => { probeCalls += 1; return { unlicensed: [], licensed: [] } },
     setLicensedPackageIds: (update) => { recordedLicensed = update(recordedLicensed) },
@@ -186,7 +187,7 @@ test('TOOLS-438: open-site plugin install uses freshly updated licenseStorageRef
     launchedRecipeRef: { current: { plugins: [] } }, selectUploadedPlugin: () => ({ plugins: ['example'] }),
     checksInSetup: () => [], setLaunchedChecks() {},
     licenseStorageRef,
-    licenseListUnavailable: (current) => current.records === null || Boolean(current.error) || current.loading,
+    licenseListUnavailable,
     packagesWithSavedKeys: (records) => new Set((records || []).map((record) => record.pluginId)),
     isVaultSessionUnlocked: () => true,
     getVaultSessionKey: () => ({}),
