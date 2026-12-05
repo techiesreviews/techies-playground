@@ -109,6 +109,15 @@ import {
   packagesWithSavedKeys,
 } from './lib/license-fill'
 import {
+  LICENSE_LIST_READ_ERROR,
+  LICENSE_LIST_RETRY_ERROR,
+  LICENSE_READ_TIMEOUT_MS,
+  UNREAD_LICENSE_LIST,
+  keyCounts,
+  licenseListBlocksLaunch,
+  licenseListUnavailable,
+} from './lib/license-list'
+import {
   CHECKS,
   CHECKS_PLUGIN,
   CHECKS_PLUGIN_PATH,
@@ -150,9 +159,6 @@ const DRAFT_KEY = 'private-playground-launcher:draft'
 const PERSISTED_SITES_KEY = persistedSitesKey(PLAYGROUND_ORIGIN)
 const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-storage-default-v1'
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
-const LICENSE_LIST_READ_ERROR = 'Saved license keys could not be read. Launch is paused for setups with uploaded plugins so saved keys are not skipped.'
-const LICENSE_LIST_RETRY_ERROR = 'Saved license keys still could not be read. Launch is paused for setups with uploaded plugins so saved keys are not skipped.'
-const LICENSE_READ_TIMEOUT_MS = 10000
 const CHANGELOG_ENTRIES = [
   {
     version: '0.14.3',
@@ -2064,13 +2070,12 @@ export default function App() {
   const [snapshotExporting, setSnapshotExporting] = useState(false)
   const [error, setError] = useState('')
   const [wordpressVersionOptions, setWordPressVersionOptions] = useState(WORDPRESS_VERSION_FALLBACK_OPTIONS)
-  // null until the vault's key list has been read, so a launch never misses saved keys.
-  const [licenseStorage, setLicenseStorage] = useState({ records: null, error: '', loading: true })
+  // records stay null until the vault's key list has been read, so a launch never misses saved keys.
+  const [licenseStorage, setLicenseStorage] = useState(UNREAD_LICENSE_LIST)
   const licenseStorageRef = useRef(licenseStorage)
   const licenseRecords = licenseStorage.records
   const licenseRecordsError = licenseStorage.error
-  const licenseListUnavailable = (current = licenseStorage) => current.records === null || Boolean(current.error) || current.loading
-  const keysBlockLaunch = (candidate, current = licenseStorage) => Boolean(candidate?.plugins?.length) && licenseListUnavailable(current)
+  const keysBlockLaunch = (candidate, current = licenseStorage) => licenseListBlocksLaunch(candidate, current)
   const licenseReadIdRef = useRef(0)
   const retryLicenseButtonRef = useRef(null)
   const activeSetupTabRef = useRef(null)
@@ -2107,10 +2112,7 @@ export default function App() {
   const checksEscapeRef = useRef(null)
   const launchAbortRef = useRef(null)
   const savedKeyPackages = useMemo(() => packagesWithSavedKeys(licenseRecords || []), [licenseRecords])
-  const keyCountsFor = (candidate) => ({
-    total: candidate.plugins.length,
-    saved: licenseRecords === null ? null : candidate.plugins.filter((id) => savedKeyPackages.has(`plugin:${id}`)).length,
-  })
+  const keyCountsFor = (candidate) => keyCounts(candidate, licenseRecords === null ? null : savedKeyPackages)
   const activeChecks = useMemo(() => checksInSetup(recipe), [recipe])
   const fillResults = useMemo(() => new Map(licenseFill.map((result) => [result.vaultId, result])), [licenseFill])
   const checksLicenseGate = useMemo(() => checksGate(licensedPackageIds, licenseFill, siteLicensedIds), [licensedPackageIds, licenseFill, siteLicensedIds])
