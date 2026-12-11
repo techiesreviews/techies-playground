@@ -161,6 +161,16 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.4',
+    date: 'December 11, 2026',
+    title: 'WordPress Playground 3.1.68',
+    summary: 'Playground runs on its newest release.',
+    changes: [
+      'Playground is updated to 3.1.68.',
+      'The update was prepared automatically from the official Playground release.',
+    ],
+  },
+  {
     version: '0.14.3',
     date: 'December 2, 2026',
     title: 'The old practice address is gone',
