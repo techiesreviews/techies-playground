@@ -161,6 +161,13 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.5',
+    date: 'December 15, 2026',
+    title: 'Keep every saved theme key safe',
+    summary: 'Choose which named key to replace. Other keys stay saved.',
+    changes: ['Stale saves stop safely. Theme key controls stay usable on narrow screens.'],
+  },
+  {
     version: '0.14.4',
     date: 'December 15, 2026',
     title: 'Save license keys for uploaded themes',
@@ -1119,16 +1126,18 @@ function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onC
   useLayoutEffect(() => {
     function updateAnchorPosition() {
       const rect = anchorRef.current?.getBoundingClientRect()
-      if (!rect) return
+      if (!rect || !rect.width || !rect.height) { setAnchorPosition({ top: 40, right: 8 }); return }
       setAnchorPosition({
-        top: Math.round(rect.bottom + 6),
-        right: Math.max(8, Math.round(document.documentElement.clientWidth - rect.right)),
+        top: Math.max(8, Math.min(Math.round(rect.bottom + 6), window.innerHeight - 240)),
+        right: Math.max(8, Math.min(Math.round(document.documentElement.clientWidth - rect.right), Math.max(8, document.documentElement.clientWidth - 424))),
       })
     }
 
     updateAnchorPosition()
+    panelRef.current?.querySelector('button, input')?.focus()
     window.addEventListener('resize', updateAnchorPosition)
-    return () => window.removeEventListener('resize', updateAnchorPosition)
+    window.addEventListener('scroll', updateAnchorPosition, true)
+    return () => { window.removeEventListener('resize', updateAnchorPosition); window.removeEventListener('scroll', updateAnchorPosition, true) }
   }, [anchorRef])
 
   useEffect(() => {
@@ -1390,7 +1399,7 @@ function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onC
           '--license-popover-top': `${anchorPosition.top}px`,
           '--license-popover-right': `${anchorPosition.right}px`,
         }}
-        className={`license-popover-anchor z-60 grid [max-height:calc(100dvh-var(--license-popover-top)-0.5rem)] w-[min(26rem,calc(100vw-1rem))] grid-rows-[auto_1fr] overflow-hidden rounded-[min(2vw,var(--radius-xl))] bg-white shadow-2xl ring-1 ring-neutral-950/10 ${closing ? 'license-popover-exit' : 'license-popover-enter'}`}
+        className={`fixed z-60 [inset-block-start:var(--license-popover-top)] [inset-inline-end:var(--license-popover-right)] grid [max-height:calc(100dvh-var(--license-popover-top)-0.5rem)] w-[min(26rem,calc(100%-1rem))] grid-rows-[auto_1fr] overflow-hidden rounded-[min(2vw,var(--radius-xl))] bg-white shadow-2xl ring-1 ring-neutral-950/10 ${closing ? 'license-popover-exit' : 'license-popover-enter'}`}
       >
         <div className="flex min-w-0 items-center gap-2 border-b border-white/10 bg-[#1d2327] px-3 py-2 text-white">
           <KeyIcon className="size-4 shrink-0 fill-teal-300" />
@@ -1505,7 +1514,7 @@ function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onC
                     <li key={record.id} className="group relative min-w-0 py-1">
                       {confirmingDeleteId === record.id ? (
                         <div className="flex min-w-0 items-center gap-2 rounded-lg bg-red-50 py-1.5 pr-1.5 pl-2">
-                          <p className="min-w-0 flex-1 truncate text-base/7 font-medium text-neutral-900 sm:text-sm/6">Delete {record.name}?</p>
+                          <p className="min-w-0 flex-1 truncate text-base/7 font-medium text-neutral-900 sm:text-sm/6">Delete {record.name} ({record.pluginId.startsWith('theme:') ? 'Theme' : 'Plugin'})?</p>
                           <button type="button" disabled={deletingId === record.id} onClick={() => handleDeleteLicense(record)} className="relative shrink-0 rounded-md px-2 py-1 text-base/7 font-medium text-red-700 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-wait disabled:opacity-60 sm:text-sm/6">
                             {deletingId === record.id ? 'Deleting…' : 'Delete'}
                           </button>
@@ -1517,7 +1526,7 @@ function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onC
                         <>
                           <button
                             type="button"
-                            aria-label={copiedId === record.id ? `${record.name} license copied` : `Copy ${record.name} license key`}
+                            aria-label={copiedId === record.id ? `${record.name} (${record.pluginId.startsWith('theme:') ? 'Theme' : 'Plugin'}) license copied` : `Copy ${record.name} (${record.pluginId.startsWith('theme:') ? 'Theme' : 'Plugin'}) license key`}
                             aria-describedby={showsFillResult(record) ? `license-fill-${record.id}` : undefined}
                             onClick={() => handleCopyLicense(record.id)}
                             className={`w-full min-w-0 rounded-lg py-2 pr-20 pl-2 text-left text-base/7 font-medium hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 sm:text-sm/6 ${copiedId === record.id ? 'text-teal-700' : 'text-neutral-900'}`}
@@ -1534,7 +1543,7 @@ function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onC
                               </>
                             )}
                           </button>
-                          <button type="button" aria-label={`Delete ${record.name}`} onClick={() => { setConfirmingDeleteId(record.id); setMessage('') }} className="absolute top-3 right-1 rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-red-700 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 sm:top-2.5">
+                          <button type="button" aria-label={`Delete ${record.name} (${record.pluginId.startsWith('theme:') ? 'Theme' : 'Plugin'}) license`} onClick={() => { setConfirmingDeleteId(record.id); setMessage('') }} className="absolute top-3 right-1 rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-red-700 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 sm:top-2.5">
                             <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
                             <TrashIcon className="size-4 shrink-0 fill-current" />
                           </button>
@@ -1571,7 +1580,7 @@ const inputClassName = 'w-full rounded-lg bg-white px-3 py-2.5 text-base/7 font-
 // instead of a nested <form>; Enter in a field saves instead of launching. No HTML
 // validation attributes either: they would block the launch form (createLicenseVault
 // checks the 12-character minimum on Save).
-function AddKeyForm({ plugin, kind = 'plugin', replacePackage = false, onSaved, onSavedElsewhere, onCancel }) {
+function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsewhere, onCancel }) {
   const [vaultState, setVaultState] = useState(() => (isVaultSessionUnlocked() ? 'unlocked' : 'checking'))
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -1580,6 +1589,8 @@ function AddKeyForm({ plugin, kind = 'plugin', replacePackage = false, onSaved, 
   const [message, setMessage] = useState('')
   const firstFieldRef = useRef(null)
   const openRef = useRef(true)
+  const [openingRecords] = useState(() => keyRecords)
+  const [replacementId, setReplacementId] = useState(() => keyRecords?.length === 1 ? keyRecords[0].id : '')
   const fieldId = `add-key-${kind}-${plugin.id}`
   useEffect(() => {
     // Set again on every mount: React's StrictMode runs this cleanup once before the real mount.
@@ -1626,8 +1637,13 @@ function AddKeyForm({ plugin, kind = 'plugin', replacePackage = false, onSaved, 
       setMessage('Enter a license key.')
       return
     }
+    if (openingRecords?.length && !replacementId) {
+      setMessage('Choose which saved key to replace.')
+      return
+    }
     setBusy(true)
     try {
+      const replaceRecord = openingRecords?.find((record) => record.id === replacementId)
       if (!getVaultSessionKey()) {
         const unlock = () => (vaultState === 'none' ? createLicenseVault(password) : unlockLicenseVault(password))
         if (!await unlockVaultSessionIfCurrent(unlock, () => openRef.current)) {
@@ -1639,7 +1655,7 @@ function AddKeyForm({ plugin, kind = 'plugin', replacePackage = false, onSaved, 
         }
       }
       const stillOpen = await saveIfCurrent(
-        () => addLicense(getVaultSessionKey(), { name: plugin.label, pluginId: `${kind}:${plugin.id}`, licenseKey, replacePackage }),
+        () => addLicense(getVaultSessionKey(), { name: replaceRecord?.name || plugin.label, pluginId: `${kind}:${plugin.id}`, licenseKey, replaceRecord, expectedPackageRecordIds: openingRecords?.map((record) => record.id) }),
         () => openRef.current,
       )
       if (!stillOpen) {
@@ -1652,6 +1668,7 @@ function AddKeyForm({ plugin, kind = 'plugin', replacePackage = false, onSaved, 
       onSaved()
     } catch (caught) {
       if (!openRef.current) return
+      if (caught?.name === 'LicenseChangedError') onSavedElsewhere()
       setMessage(caught instanceof Error ? caught.message : 'The license could not be saved.')
       if (caught?.name === 'VaultChangedError') {
         lockVaultSession()
@@ -1677,6 +1694,10 @@ function AddKeyForm({ plugin, kind = 'plugin', replacePackage = false, onSaved, 
   const locked = vaultState !== 'unlocked'
   return (
     <div role="group" aria-label={`Add a license key for ${plugin.label}`} onKeyDown={cancelOnEscape} className="grid gap-3 rounded-lg bg-white p-3 ring-1 ring-neutral-950/10">
+      {openingRecords?.length > 1 && <Select id={`${fieldId}-replacement`} label="Key to replace" value={replacementId} onChange={(event) => setReplacementId(event.target.value)}>
+        <option value="">Choose a saved key</option>
+        {openingRecords.map((record) => <option key={record.id} value={record.id}>{record.name}</option>)}
+      </Select>}
       <div className="grid gap-3 sm:grid-cols-2">
         {locked && (
           <label htmlFor={`${fieldId}-password`} className="grid gap-1.5 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
@@ -1781,13 +1802,13 @@ function PluginRow({ plugin, selected, installResult, keysLoaded = true, keySave
   )
 }
 
-function ThemeRow({ theme, selected, keysLoaded, keySaved, addingKey, onAddKey, onCancelKey, onKeySaved, onKeysChanged, onManageKeys, onSelect, onReplace, onRemove }) {
+function ThemeRow({ theme, selected, keysLoaded, keySaved, keyRecords, addingKey, onAddKey, onCancelKey, onKeySaved, onKeysChanged, onManageKeys, onSelect, onReplace, onRemove }) {
   const size = `${(theme.size / 1024 / 1024).toFixed(1)} MB`
   const versionHint = theme.versionHint || extractVersionHint(theme.filename)
   const packageDetails = [versionHint && `version ${versionHint}`, size, 'stored only in this browser'].filter(Boolean).join(', ')
   return (
     <>
-    <div className="group flex min-w-0 items-start gap-3 border-t border-neutral-950/8 py-4 first:border-t-0 first:pt-0 last:pb-0 any-pointer-coarse:flex-wrap">
+    <div className="group flex min-w-0 items-start gap-3 border-t border-neutral-950/8 py-4 first:border-t-0 first:pt-0 last:pb-0 flex-wrap">
       <PackageArtwork label={theme.label} kind="theme" />
       <div className="min-w-0 flex-1 basis-40 text-base/7 sm:text-sm/6">
         <Radio
@@ -1825,7 +1846,7 @@ function ThemeRow({ theme, selected, keysLoaded, keySaved, addingKey, onAddKey, 
         </button>
       </div>
     </div>
-    {addingKey && <AddKeyForm key={`theme:${theme.id}`} plugin={theme} kind="theme" replacePackage onSaved={onKeySaved} onSavedElsewhere={onKeysChanged} onCancel={onCancelKey} />}
+    {addingKey && <AddKeyForm key={`theme:${theme.id}`} plugin={theme} kind="theme" keyRecords={keyRecords} onSaved={onKeySaved} onSavedElsewhere={onKeysChanged} onCancel={onCancelKey} />}
     {keySaved && <button type="button" onClick={onManageKeys} className="min-h-11 rounded-lg px-3 text-left text-sm/6 text-teal-800 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-teal-600">Copy key in Licenses; enter it in WordPress</button>}
     </>
   )
@@ -2030,6 +2051,7 @@ export default function App() {
   const [playgroundFrameKey, setPlaygroundFrameKey] = useState(0)
   const launchButtonRef = useRef(null)
   const licenseButtonRef = useRef(null)
+  const licenseManagerAnchorRef = useRef(null)
   const zipInputRef = useRef(null)
   const replacementZipInputRef = useRef(null)
   const themeZipInputRef = useRef(null)
@@ -2099,6 +2121,7 @@ export default function App() {
   const launchRef = useRef(null)
   const [addingKeyFor, setAddingKeyFor] = useState('')
   const [addingThemeKeyFor, setAddingThemeKeyFor] = useState('')
+  useEffect(() => { setAddingThemeKeyFor('') }, [recipe.theme, recipe.repositoryTheme])
   const [unlockPending, setUnlockPending] = useState(false)
   const unlockResolveRef = useRef(null)
   const [licenseFill, setLicenseFill] = useState([])
@@ -3531,6 +3554,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                               selected={recipe.theme === theme.id}
                               keysLoaded={licenseRecords !== null}
                               keySaved={savedKeyPackages.has(`theme:${theme.id}`)}
+                              keyRecords={(licenseRecords || []).filter((record) => record.pluginId === `theme:${theme.id}`)}
                               addingKey={addingThemeKeyFor === theme.id}
                               onAddKey={setAddingThemeKeyFor}
                               onCancelKey={() => {
@@ -3539,7 +3563,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                               }}
                               onKeySaved={() => { setAddingThemeKeyFor(''); refreshLicenseRecords() }}
                               onKeysChanged={refreshLicenseRecords}
-                              onManageKeys={() => setShowLicenseManager(true)}
+                              onManageKeys={(event) => { licenseManagerAnchorRef.current = event.currentTarget; setShowLicenseManager(true) }}
                               onSelect={chooseTheme}
                               onReplace={replaceThemeZip}
                               onRemove={handleRemoveTheme}
@@ -3882,7 +3906,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
               aria-haspopup="dialog"
               aria-expanded={showLicenseManager}
               title="Licenses"
-              onClick={() => setShowLicenseManager(true)}
+              onClick={(event) => { licenseManagerAnchorRef.current = event.currentTarget; setShowLicenseManager(true) }}
               className="relative inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white/5 py-1 pr-2.5 pl-1 text-sm/5 font-medium text-white ring-1 ring-white/15 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white max-md:px-2.5 max-xs:min-w-10 max-xs:justify-center max-xs:gap-1 max-xs:px-1.5 @max-[20rem]:min-h-[max(1.75rem,calc(44px-0.5rem))] [anchor-name:--license-trigger]"
             >
               <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2 max-sm:h-14 max-sm:w-[calc(100%+0.625rem)] max-xs:w-[calc(100%+0.25rem)] @max-[20rem]:h-[calc(100%+0.5rem)] @max-[20rem]:w-[calc(100%+0.25rem)]" aria-hidden="true" />
@@ -3963,7 +3987,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
           </div>
         </div>
       </section>
-      {showLicenseManager && <LicenseManager packages={licensePackages} anchorRef={licenseButtonRef} fillResults={fillResults} onRecordsChange={refreshLicenseRecords} onClose={() => setShowLicenseManager(false)} />}
+      {showLicenseManager && <LicenseManager packages={licensePackages} anchorRef={licenseManagerAnchorRef} fillResults={fillResults} onRecordsChange={refreshLicenseRecords} onClose={() => { setShowLicenseManager(false); licenseManagerAnchorRef.current?.focus() }} />}
     </div>
   )
 }

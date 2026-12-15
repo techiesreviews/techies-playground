@@ -317,19 +317,36 @@ test('a vault reset and recreated between the key check and the write saves noth
   }
 })
 
-test('theme replacement removes only matching theme keys and preserves legacy and identical plugin slugs', async () => {
+test('replacement targets one named key and preserves every other record', async () => {
   const { addLicense } = await import('./license-vault.js')
   const original = globalThis.indexedDB
   const key = await deriveLicenseVaultKey('synthetic master password', new Uint8Array(16), 1000)
-  const stored = new Map([['vault', await vaultMeta(key)], ['theme-old', { id: 'theme-old', pluginId: 'theme:same' }], ['plugin-old', { id: 'plugin-old', pluginId: 'plugin:same' }], ['legacy', { id: 'legacy', pluginId: 'same' }]])
+  const stored = new Map([['vault', await vaultMeta(key)]])
   globalThis.indexedDB = fakeVaultDatabase(stored)
   try {
-    const id = await addLicense(key, { name: 'Theme', pluginId: 'theme:same', licenseKey: 'fake-theme', replacePackage: true })
-    assert.equal(stored.has('theme-old'), false)
-    assert.equal(stored.has('plugin-old'), true)
-    assert.equal(stored.has('legacy'), true)
-    const record = stored.get(id)
-    assert.equal(record.pluginId, 'theme:same')
-    assert.equal(await decryptLicenseSecret(key, record, new TextEncoder().encode(`license-v1\0${id}\0theme:same\0Theme`)), 'fake-theme')
+    const first = await addLicense(key, { name: 'Theme A', pluginId: 'theme:same', licenseKey: 'synthetic-a' })
+    const second = await addLicense(key, { name: 'Theme B', pluginId: 'theme:same', licenseKey: 'synthetic-b' })
+    const plugin = await addLicense(key, { name: 'Plugin', pluginId: 'plugin:same', licenseKey: 'synthetic-plugin' })
+    const legacy = await addLicense(key, { name: 'Legacy', pluginId: 'same', licenseKey: 'synthetic-legacy' })
+    const target = { ...stored.get(first) }
+    const replacement = await addLicense(key, { name: 'Theme A', pluginId: 'theme:same', licenseKey: 'synthetic-new', replaceRecord: target })
+    assert.deepEqual([...stored.keys()].sort(), ['vault', second, plugin, legacy, replacement].sort())
+    await assert.rejects(addLicense(key, { name: 'Theme A', pluginId: 'theme:same', licenseKey: 'synthetic-stale', replaceRecord: target }), { name: 'LicenseChangedError' })
+    await assert.rejects(addLicense(key, { name: 'Wrong package', pluginId: 'theme:other', licenseKey: 'synthetic-wrong', replaceRecord: stored.get(second) }), { name: 'LicenseChangedError' })
+    assert.equal(stored.has(second), true)
+  } finally { globalThis.indexedDB = original }
+})
+
+test('stale row Add rejects without overwriting another tab and ordinary Add never deletes', async () => {
+  const { addLicense } = await import('./license-vault.js')
+  const original = globalThis.indexedDB
+  const key = await deriveLicenseVaultKey('synthetic master password', new Uint8Array(16), 1000)
+  const stored = new Map([['vault', await vaultMeta(key)]])
+  globalThis.indexedDB = fakeVaultDatabase(stored)
+  try {
+    const first = await addLicense(key, { name: 'First tab', pluginId: 'theme:same', licenseKey: 'synthetic-first', expectedPackageRecordIds: [] })
+    await assert.rejects(addLicense(key, { name: 'Stale tab', pluginId: 'theme:same', licenseKey: 'synthetic-stale', expectedPackageRecordIds: [] }), { name: 'LicenseChangedError' })
+    const second = await addLicense(key, { name: 'Named second', pluginId: 'theme:same', licenseKey: 'synthetic-second' })
+    assert.deepEqual([...stored.keys()].sort(), ['vault', first, second].sort())
   } finally { globalThis.indexedDB = original }
 })

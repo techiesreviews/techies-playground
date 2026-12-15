@@ -57,11 +57,10 @@ test('the theme row button group shows on any touchscreen and keeps its 4 px gap
   assert.ok(tokens.includes('any-pointer-coarse:pointer-events-auto'), 'tappable wherever a touchscreen exists')
 })
 
-test('on a touchscreen a narrow theme row wraps the button group under the artwork; with only a mouse it does not', () => {
+test('a narrow theme row wraps controls for both touchscreens and mouse', () => {
   const row = themeRow.slice(themeRow.indexOf('<div className="group '), themeRow.indexOf('<PackageArtwork'))
   const rowTokens = classTokens(row)
-  assert.ok(rowTokens.includes('any-pointer-coarse:flex-wrap'), 'wraps wherever a touchscreen exists')
-  assert.ok(!rowTokens.includes('flex-wrap'), 'a mouse-only row keeps one line')
+  assert.ok(rowTokens.includes('flex-wrap'), 'narrow rows wrap for every pointer type')
   const radio = themeRow.indexOf('<Radio')
   const column = themeRow.slice(themeRow.lastIndexOf('<div', radio), radio)
   const columnTokens = classTokens(column)

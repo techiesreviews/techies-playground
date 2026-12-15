@@ -261,3 +261,9 @@ Browser acceptance: upload a synthetic plugin, check the key-plus icon, save a f
 ## TOOLS-623: uploaded theme license keys
 
 Regression evidence: `theme-license.test.js` checks shared-form wiring and namespaced identity; `license-vault.test.js` exercises encrypted replacement preserving identical plugin slugs and legacy records; `license-list.test.js` covers selected theme counts. The new row/replacement tests failed first (8 passed, 2 failed), and the theme count case failed first (4 passed, 1 failed). Final suite: 443/443 passed. Browser checks cover actual demo ZIP upload, save/replace/delete/copy, Lock, wrong password, unavailable storage, selection cancellation, safe localStorage/URL/export, and 390 px layout. No vendor calls or WordPress boot. See [demo steps](demo-theme-licenses.md) and [full change evidence](changes/2026-12-15-theme-license-keys.md).
+
+### TOOLS-623 safety fix round
+
+`license-vault.test.js` now proves targeted named-key replacement, stale replacement rejection, stale Add rejection, and plugin/legacy preservation. `theme-license-launch.test.js` executes the actual launch and snapshot orchestration with a synthetic runtime adapter, proving identical plugin/theme IDs send only the plugin key to activation, while history and launcher-written snapshot files contain neither key. This does not boot WordPress or prove vendor-managed storage is secret-free.
+
+`scripts/theme-license-browser-check.mjs` supplies repeatable T3 browser checks for a disposable localhost origin: actual identical-filename ZIPs, multiple named keys, upload/import cancellation, copy/delete names and focus, disabled CSS anchors, 320 px mouse layout and a two-tab stale Add. The fix record records executed results and limitations. The project still has no feature list for `kit ux`.
