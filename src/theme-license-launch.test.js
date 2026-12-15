@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { DEFAULT_RECIPE, validateRecipe, buildPlaygroundBlueprint } from './lib/recipe.js'
 import { appendSpinup } from './lib/spinup-history.js'
+import { getPHPLoaderModule } from '@php-wasm/node-8-3'
+import { loadPHPRuntime, PHP } from '@php-wasm/universal'
+import { zipWpContent } from '@wp-playground/blueprints'
+import { BlobReader, ZipReader, TextWriter } from '@zip.js/zip.js'
 import { packagesWithSavedKeys, fillSavedLicenseKeys } from './lib/license-fill.js'
 
 const source = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
@@ -69,15 +73,44 @@ test('actual launch sends only identical-slug plugin credentials and keeps histo
     assert.equal(payload.includes(themeSecret), false)
   }
   // The actual snapshot function only gives the runtime client to zipWpContent.
-  let snapshotClient
+  const php = new PHP(await loadPHPRuntime(await getPHPLoaderModule()))
+  php.mkdir('/wordpress/wp-content')
+  php.writeFile('/wordpress/wp-config.php', '<?php // disposable config')
+  for (const { path, data } of writes) {
+    const parent = path.slice(0, path.lastIndexOf('/'))
+    if (!php.isDir(parent)) php.mkdir(parent)
+    php.writeFile(path, data)
+  }
+  php.writeFile('/wordpress/wp-content/readme.txt', 'snapshot fixture')
+  const runtime = new Proxy(php, { get(target, name) {
+    if (name === 'documentRoot') return Promise.resolve('/wordpress')
+    if (name === 'absoluteUrl') return Promise.resolve('https://disposable.invalid')
+    const value = target[name]
+    return typeof value === 'function' ? value.bind(target) : value
+  } })
+  let downloadedBlob
+  let snapshotError = ''
   const exportStart = source.indexOf('  async function exportSiteSnapshot(')
   const exportEnd = source.indexOf('\n  return (', exportStart)
   const snapshot = runInNewContext(`(${source.slice(exportStart, exportEnd)})`, {
-    clientRef: { current: client }, setSnapshotExporting: noop, setBarMessage: noop,
-    zipWpContent: async (value) => { snapshotClient = value; return JSON.stringify(writes) },
-    Blob, URL: { createObjectURL: () => 'blob:synthetic', revokeObjectURL: noop },
+    clientRef: { current: runtime }, setSnapshotExporting: noop, setBarMessage: value => { snapshotError = value },
+    zipWpContent,
+    Blob, URL: { createObjectURL: blob => { downloadedBlob = blob; return 'blob:synthetic' }, revokeObjectURL: noop },
     document: { createElement: () => ({ click: noop }) }, normalizePluginId: () => 'synthetic', recipe,
   })
   await snapshot()
-  assert.equal(snapshotClient, client)
+  try {
+    assert.ok(downloadedBlob instanceof Blob, snapshotError)
+    const reader = new ZipReader(new BlobReader(downloadedBlob))
+    const entries = await reader.getEntries()
+    assert.ok(entries.some(entry => entry.filename.endsWith('readme.txt')), 'real snapshot includes fixture')
+    const contents = []
+    for (const entry of entries) if (!entry.directory) contents.push(await entry.getData(new TextWriter()))
+    await reader.close()
+    for (const secret of [pluginSecret, themeSecret]) {
+      assert.equal(Buffer.from(await downloadedBlob.arrayBuffer()).includes(Buffer.from(secret)), false)
+      assert.equal(entries.map(entry => entry.filename).join(' ').includes(secret), false)
+      assert.equal(contents.join(' ').includes(secret), false)
+    }
+  } finally { php.exit() }
 })

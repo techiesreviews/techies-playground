@@ -267,3 +267,8 @@ Regression evidence: `theme-license.test.js` checks shared-form wiring and names
 `license-vault.test.js` now proves targeted named-key replacement, stale replacement rejection, stale Add rejection, and plugin/legacy preservation. `theme-license-launch.test.js` executes the actual launch and snapshot orchestration with a synthetic runtime adapter, proving identical plugin/theme IDs send only the plugin key to activation, while history and launcher-written snapshot files contain neither key. This does not boot WordPress or prove vendor-managed storage is secret-free.
 
 `scripts/theme-license-browser-check.mjs` supplies repeatable T3 browser checks for a disposable localhost origin: actual identical-filename ZIPs, multiple named keys, upload/import cancellation, copy/delete names and focus, disabled CSS anchors, 320 px mouse layout and a two-tab stale Add. The fix record records executed results and limitations. The project still has no feature list for `kit ux`.
+
+
+### TOOLS-623 follow-up
+
+The replacement chooser renders saved names only while the vault session is unlocked. Multiple entries require unlocking before choosing a replacement. Duplicate names use the same saved timestamp and stable entry number in the chooser and license manager, without key material. The manager measures its rendered width, wraps deletion confirmation text and preserves outside-click focus. Escape and explicit Close restore the trigger. Regression checks inspect the actual snapshot Blob and ZIP entries using the pinned PHP runtime and test pointer access at narrow and desktop widths with CSS anchors disabled.

@@ -23,3 +23,12 @@ export function keyCounts(recipe, savedKeyPackages) {
     saved: savedKeyPackages === null ? null : recipe.plugins.filter((id) => savedKeyPackages.has(`plugin:${id}`)).length + (recipe.theme && savedKeyPackages.has(`theme:${recipe.theme}`) ? 1 : 0),
   }
 }
+
+// Use only public metadata. The same label identifies an entry in the chooser and manager.
+export function licenseRecordLabel(record, records) {
+  const duplicates = records.filter(item => item.name === record.name && item.pluginId === record.pluginId)
+  if (duplicates.length < 2) return record.name
+  const date = record.createdAt || 'Unknown date'
+  const ordinal = duplicates.map(item => item.id).sort().indexOf(record.id) + 1
+  return `${record.name} · ${date} · ${ordinal}`
+}

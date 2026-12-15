@@ -274,3 +274,8 @@ Recipe URLs reject userinfo and recognized credential/signature query or fragmen
 ## TOOLS-623: uploaded theme license keys
 
 Uploaded theme rows offer key-plus **Add key**. Saving changes it to **Replace key**; replacement changes only the chosen saved key for that exact theme. When multiple named keys exist, choose one explicitly. Other named keys, plugins, themes and legacy records remain intact. Stale Add and Replace attempts stop without changing saved keys. The row action **Copy key in Licenses; enter it in WordPress** opens the existing vault manager, where theme names show `(Theme)`, copy requires an unlocked session, and Delete asks for confirmation. Every theme selection route, including uploads and recipe imports, closes the inline form. Narrow mouse layouts wrap controls. Copy and Delete names and confirmation include the package kind. Saved-key totals include the selected uploaded theme only. Theme activation is manual in the vendor's WordPress screen; no automatic theme activation is claimed. [Try the synthetic demo](demo-theme-licenses.md).
+
+
+### TOOLS-623 follow-up
+
+The replacement chooser renders saved names only while the vault session is unlocked. Multiple entries require unlocking before choosing a replacement. Duplicate names use the same saved timestamp and stable entry number in the chooser and license manager, without key material. The manager measures its rendered width, wraps deletion confirmation text and preserves outside-click focus. Escape and explicit Close restore the trigger. Regression checks inspect the actual snapshot Blob and ZIP entries using the pinned PHP runtime and test pointer access at narrow and desktop widths with CSS anchors disabled.

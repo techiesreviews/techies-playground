@@ -66,7 +66,7 @@ export async function selectionChecks() {
 }
 export async function multipleKeys() {
   const vault = await import('/src/lib/license-vault.js')
-  const session = await import('/src/lib/vault-session')
+  const session = await import('/src/lib/vault-session.js')
   await vault.addLicense(session.getVaultSessionKey(), { name: 'Second named key', pluginId: 'theme:license-demo', licenseKey: 'synthetic-theme-two' })
   // Refresh metadata through the manager's existing notification path by adding a named plugin key.
   button('Copy key in Licenses; enter it in WordPress').click()
@@ -161,4 +161,28 @@ export async function rejectStaleAdd() {
   button('Cancel', document.querySelector('[role=group]')).click()
   await pause()
   return { rejected: true, preservedRecords: records.length }
+}
+
+// Return coordinates for a real T3 pointer click; never call element.click for evidence.
+export async function pointerTarget(element) {
+  check(element, 'Pointer target exists')
+  element.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  await new Promise(resolve => setTimeout(resolve, 220))
+  const rect = element.getBoundingClientRect()
+  const panel = element.closest('[role=dialog]')?.getBoundingClientRect()
+  check(rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight, 'Entire control is visible')
+  if (panel) check(rect.top >= panel.top && rect.bottom <= panel.bottom, 'Control is inside dialog viewport')
+  const x = rect.x + rect.width / 2
+  const y = rect.y + rect.height / 2
+  check(element.contains(document.elementFromPoint(x, y)), 'Control owns pointer target')
+  check(Number(getComputedStyle(element).opacity) > 0, 'Control is not transparent')
+  return { x, y, width: rect.width, height: rect.height }
+}
+
+export function confirmationTarget() {
+  const dialog = document.querySelector('[role=dialog]')
+  const label = dialog.querySelector('.bg-red-50 p')
+  check(label && label.textContent.includes('(Theme)'), 'Confirmation identifies theme')
+  check(label.scrollWidth <= label.clientWidth && getComputedStyle(label).textOverflow !== 'ellipsis', 'Confirmation text wraps without clipping')
+  return pointerTarget(button('Delete', dialog))
 }

@@ -30,6 +30,6 @@ test('manager uses visible trigger, viewport positioning and package kinds in co
   assert.match(source, /licenseManagerAnchorRef.current = event.currentTarget/)
   assert.match(source, /anchorRef=\{licenseManagerAnchorRef\}/)
   assert.match(source, /panelRef.current\?\.querySelector\('button, input'\)\?\.focus\(\)/)
-  assert.match(source, /aria-label=\{`Delete \$\{record.name\} \(\$\{record.pluginId.startsWith/)
+  assert.match(source, /aria-label=\{`Delete \$\{licenseRecordLabel\(record, records\)\} \(\$\{record.pluginId.startsWith/)
   assert.doesNotMatch(source, /className=\{`license-popover-anchor/)
 })
