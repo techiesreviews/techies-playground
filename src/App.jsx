@@ -162,6 +162,13 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.9',
+    date: 'December 15, 2026',
+    title: 'Unlock and save a key',
+    summary: 'If another tab saves first, you can still see why your key was not saved when you unlock and save together.',
+    changes: ['Keyboard focus stays in Licenses when you unlock the vault there.'],
+  },
+  {
     version: '0.14.8',
     date: 'December 15, 2026',
     title: 'Keep failed saves visible',
@@ -1148,6 +1155,13 @@ function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onC
     return () => { window.removeEventListener('resize', updateAnchorPosition); window.removeEventListener('scroll', updateAnchorPosition, true) }
   }, [anchorRef])
 
+  useLayoutEffect(() => {
+    // Unlock removes the password field and the button that submitted it.
+    if (unlocked && document.activeElement === document.body) {
+      panelRef.current?.querySelector('button[aria-label="Close license manager"]')?.focus()
+    }
+  }, [unlocked])
+
   useEffect(() => {
     let active = true
     sessionRef.current = new AbortController()
@@ -1627,14 +1641,16 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   }), [openingRecords, onCancel])
 
   useEffect(() => {
-    if (sessionKey) setMessage('')
+    if (!sessionKey) return
+    setMessage('')
+    setPassword('')
+    setConfirmation('')
   }, [sessionKey])
 
   useEffect(() => {
-    if (!sessionKey || saveConflict) return undefined
+    // An inline unlock starts a write. Let that write report any conflict first.
+    if (!sessionKey || saveConflict || busy) return undefined
     let active = true
-    setPassword('')
-    setConfirmation('')
     setVaultState('unlocked')
     listLicenseMetadata().then(records => {
       if (!active || !openRef.current || getVaultSessionKey() !== sessionKey) return
@@ -1655,7 +1671,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
       onCancel()
     })
     return () => { active = false }
-  }, [sessionKey, saveConflict, openingRecords, kind, plugin.id, onCancel, onSavedElsewhere])
+  }, [sessionKey, saveConflict, busy, openingRecords, kind, plugin.id, onCancel, onSavedElsewhere])
 
   useEffect(() => {
     if (vaultState !== 'checking') return undefined
@@ -1675,6 +1691,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   }, [vaultState])
 
   useEffect(() => {
+    if (document.getElementById('license-manager-title')) return
     if (vaultState !== 'checking' && (!sessionKey || verifiedKey === sessionKey)) firstFieldRef.current?.focus()
   }, [vaultState, sessionKey, verifiedKey])
 

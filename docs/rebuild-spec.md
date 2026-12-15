@@ -283,3 +283,5 @@ The replacement chooser renders saved names only while the vault session is unlo
 TOOLS-623 session lifecycle: an open replacement follows the shared unlock, validates its captured record membership before showing names, and closes on any Lock or Reset notification, including an already locked vault. Late metadata reads cannot restore choices. Duplicate labels put the stable entry number first, including the closed chooser at 320px. See `src/theme-license-lifecycle.test.js` and the 15 December R3 change record.
 
 When another tab changes a theme's saved keys, keep the rejected save warning visible until the user closes the form. Focus the key input when verification finishes. A successful shared unlock clears the inline password error.
+
+When an inline save unlocks the vault, let the write finish before checking whether the form still matches the saved keys. A rejected write must keep its warning visible. If Licenses is open, the inline form must leave focus in that dialog.

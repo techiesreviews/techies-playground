@@ -276,3 +276,5 @@ The replacement chooser renders saved names only while the vault session is unlo
 TOOLS-623 session lifecycle: an open replacement follows the shared unlock, validates its captured record membership before showing names, and closes on any Lock or Reset notification, including an already locked vault. Late metadata reads cannot restore choices. Duplicate labels put the stable entry number first, including the closed chooser at 320px. See `src/theme-license-lifecycle.test.js` and the 15 December R3 change record.
 
 For theme Add and Replace, keep one tab open while another changes its saved records. Save from the first tab. Check that the warning survives the list refresh and the other key remains. Check keyboard focus after verification and clear an incorrect password warning by unlocking through Licenses.
+
+Start Add and Replace with the vault locked. Save a competing value in a second tab, then unlock and save inline. Check that the warning remains and only the other tab's value was saved. Open both forms with Enter and verify focus reaches the key field after verification. Repeat the unlock through Licenses and check focus stays inside the dialog.

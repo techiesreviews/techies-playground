@@ -12,10 +12,11 @@ const form = source.slice(source.indexOf('function AddKeyForm('), source.indexOf
 const compiled = transformSync(`${form}\nglobalThis.Form = AddKeyForm`, { loader: 'jsx' }).code
 const rows = ['a', 'b'].map(id => ({ id, name: 'Private name', pluginId: 'theme:same', createdAt: '2026-12-15' }))
 function mount(readMetadata, initial = rows) {
-  let focused, rejectSave = false
+  let focused, rejectSave = false, writeGate, managerOpen = false
   const values = [], effects = [], subscribers = new Set()
   let cursor, pending, key = null, cancelled = false, records = initial, saved
   const context = {
+    document: { getElementById: id => id === 'license-manager-title' && managerOpen },
     React, Error, inputClassName: '', licenseRecordLabel, LockClosedIcon: () => null,
     Select: ({ children, ...props }) => React.createElement('select', props, children),
     useState(initial) { const i = cursor++; if (!(i in values)) values[i] = typeof initial === 'function' ? initial() : initial; return [values[i], next => { values[i] = next; }] },
@@ -27,6 +28,7 @@ function mount(readMetadata, initial = rows) {
     getLicenseVaultStatus: async () => ({ initialized: true }), listLicenseMetadata: readMetadata || (async () => records),
     unlockVaultSessionIfCurrent: async () => { throw new Error('The master password is incorrect.') },
     addLicense: async (_, data) => {
+      if (writeGate) await writeGate
       if (rejectSave) throw Object.assign(new Error('Saved keys changed.'), { name: 'LicenseChangedError' })
       saved = data
     }, saveIfCurrent: async (fn, current) => { await fn(); return current() },
@@ -40,7 +42,12 @@ function mount(readMetadata, initial = rows) {
     pending.forEach(fn => fn()); return tree }
   async function settle() { for (let i = 0; i < 6; i++) { render(); await Promise.resolve() } return render() }
   function nodes(tree, type) { if (!tree || typeof tree !== 'object') return []; return [...(tree.type === type ? [tree] : []), ...React.Children.toArray(tree.props?.children).flatMap(child => nodes(child, type))] }
-  return { settle, nodes, focused: () => focused, conflict(next) {
+  return { settle, nodes, openManager() { managerOpen = true; focused = 'manager' },
+    inlineUnlock(gate) {
+      writeGate = gate
+      context.unlockVaultSessionIfCurrent = async () => { this.session({}); return true }
+    },
+    focused: () => focused, conflict(next) {
     rejectSave = true
     records = next
     props.onSavedElsewhere = () => { props.keyRecords = next; props.onCancel = () => { cancelled = true } }
@@ -120,3 +127,32 @@ test('shared unlock clears a previous password failure', async () => {
   assert.match(m.html(tree), /Key to replace/)
   assert.doesNotMatch(m.html(tree), /password is incorrect/)
 })
+
+for (const initial of [[], rows.slice(0, 1)]) {
+  const action = initial.length ? 'Replace' : 'Add'
+  test(action + ' shows a delayed rejection when the save unlocks the vault', async () => {
+    const m = mount(undefined, initial)
+    const gate = Promise.withResolvers()
+    m.inlineUnlock(gate.promise)
+    const form = await m.settle()
+    for (const input of m.nodes(form, 'input')) input.props.onChange({ target: { value: 'synthetic' } })
+    const ready = await m.settle()
+    m.conflict([rows[1]])
+    const saving = m.nodes(ready, 'button')[0].props.onClick()
+    await m.settle()
+    gate.resolve()
+    await saving
+    const result = await m.settle()
+    assert.equal(m.cancelled(), false)
+    assert.match(m.html(result), /Saved keys changed/)
+    assert.equal(m.saved(), undefined)
+  })
+  test(action + ' leaves focus in Licenses during shared unlock', async () => {
+    const m = mount(undefined, initial)
+    await m.settle()
+    m.openManager()
+    m.session({})
+    await m.settle()
+    assert.equal(m.focused(), 'manager')
+  })
+}
