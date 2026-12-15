@@ -162,6 +162,13 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.8',
+    date: 'December 15, 2026',
+    title: 'Keep failed saves visible',
+    summary: 'If another tab changes your saved keys, the form tells you to reopen it.',
+    changes: ['Key entry gets keyboard focus after verification. Unlocking in Licenses clears the old password warning.'],
+  },
+  {
     version: '0.14.7',
     date: 'December 15, 2026',
     title: 'Keep every saved theme key safe',
@@ -1595,6 +1602,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   const openRef = useRef(true)
   const [openingRecords] = useState(() => keyRecords)
   const [replacementId, setReplacementId] = useState(() => keyRecords?.length === 1 ? keyRecords[0].id : '')
+  const [saveConflict, setSaveConflict] = useState(false)
   const fieldId = `add-key-${kind}-${plugin.id}`
   useEffect(() => {
     // Set again on every mount: React's StrictMode runs this cleanup once before the real mount.
@@ -1619,7 +1627,11 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   }), [openingRecords, onCancel])
 
   useEffect(() => {
-    if (!sessionKey) return undefined
+    if (sessionKey) setMessage('')
+  }, [sessionKey])
+
+  useEffect(() => {
+    if (!sessionKey || saveConflict) return undefined
     let active = true
     setPassword('')
     setConfirmation('')
@@ -1643,7 +1655,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
       onCancel()
     })
     return () => { active = false }
-  }, [sessionKey, openingRecords, kind, plugin.id, onCancel, onSavedElsewhere])
+  }, [sessionKey, saveConflict, openingRecords, kind, plugin.id, onCancel, onSavedElsewhere])
 
   useEffect(() => {
     if (vaultState !== 'checking') return undefined
@@ -1663,8 +1675,8 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   }, [vaultState])
 
   useEffect(() => {
-    if (vaultState !== 'checking') firstFieldRef.current?.focus()
-  }, [vaultState])
+    if (vaultState !== 'checking' && (!sessionKey || verifiedKey === sessionKey)) firstFieldRef.current?.focus()
+  }, [vaultState, sessionKey, verifiedKey])
 
   async function unlockForChoice() {
     if (busy) return
@@ -1729,7 +1741,11 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
       onSaved()
     } catch (caught) {
       if (!openRef.current) return
-      if (caught?.name === 'LicenseChangedError') onSavedElsewhere()
+      if (caught?.name === 'LicenseChangedError') {
+        setSaveConflict(true)
+        setLicenseKey('')
+        onSavedElsewhere()
+      }
       setMessage(caught instanceof Error ? caught.message : 'The license could not be saved.')
       if (caught?.name === 'VaultChangedError') {
         lockVaultSession()
@@ -1752,6 +1768,12 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   }
 
   if (!openRef.current) return null
+  if (saveConflict) return (
+    <div role="group" aria-label={`Save failed for ${plugin.label}`} onKeyDown={cancelOnEscape}>
+      <p role="alert" className="text-base/7 text-red-700 sm:text-sm/6">Saved keys changed. Your key was not saved. Close this form and try again.</p>
+      <button type="button" className="min-h-11 rounded-lg px-3 text-neutral-800" onClick={onCancel}>Cancel</button>
+    </div>
+  )
   if (vaultState === 'checking' || (sessionUnlocked && verifiedKey !== sessionKey)) return <p className="text-base/7 text-neutral-600 sm:text-sm/6">Opening the encrypted vault.</p>
   const locked = !sessionUnlocked
   return (

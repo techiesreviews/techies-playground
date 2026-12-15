@@ -11,11 +11,12 @@ const source = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
 const form = source.slice(source.indexOf('function AddKeyForm('), source.indexOf('function KeyPlusIcon('))
 const compiled = transformSync(`${form}\nglobalThis.Form = AddKeyForm`, { loader: 'jsx' }).code
 const rows = ['a', 'b'].map(id => ({ id, name: 'Private name', pluginId: 'theme:same', createdAt: '2026-12-15' }))
-function mount(readMetadata) {
+function mount(readMetadata, initial = rows) {
+  let focused, rejectSave = false
   const values = [], effects = [], subscribers = new Set()
-  let cursor, pending, key = null, cancelled = false, records = rows, saved
+  let cursor, pending, key = null, cancelled = false, records = initial, saved
   const context = {
-    React, inputClassName: '', licenseRecordLabel, LockClosedIcon: () => null,
+    React, Error, inputClassName: '', licenseRecordLabel, LockClosedIcon: () => null,
     Select: ({ children, ...props }) => React.createElement('select', props, children),
     useState(initial) { const i = cursor++; if (!(i in values)) values[i] = typeof initial === 'function' ? initial() : initial; return [values[i], next => { values[i] = next; }] },
     useRef(initial) { const [ref] = context.useState({ current: initial }); return ref },
@@ -24,14 +25,26 @@ function mount(readMetadata) {
     subscribeVaultSession(fn) { subscribers.add(fn); return () => subscribers.delete(fn) },
     isVaultSessionUnlocked: () => Boolean(key), getVaultSessionKey: () => key,
     getLicenseVaultStatus: async () => ({ initialized: true }), listLicenseMetadata: readMetadata || (async () => records),
-    addLicense: async (_, data) => { saved = data }, saveIfCurrent: async (fn, current) => { await fn(); return current() },
+    unlockVaultSessionIfCurrent: async () => { throw new Error('The master password is incorrect.') },
+    addLicense: async (_, data) => {
+      if (rejectSave) throw Object.assign(new Error('Saved keys changed.'), { name: 'LicenseChangedError' })
+      saved = data
+    }, saveIfCurrent: async (fn, current) => { await fn(); return current() },
   }
   runInNewContext(compiled, context)
-  const props = { plugin: { id: 'same', label: 'Package' }, kind: 'theme', keyRecords: rows, onCancel: () => { cancelled = true }, onSaved: () => {}, onSavedElsewhere: () => {} }
-  function render() { cursor = 0; pending = []; const tree = context.Form(props); pending.forEach(fn => fn()); return tree }
+  const props = { plugin: { id: 'same', label: 'Package' }, kind: 'theme', keyRecords: initial, onCancel: () => { cancelled = true }, onSaved: () => {}, onSavedElsewhere: () => {} }
+  function render() { cursor = 0; pending = []; const tree = context.Form(props)
+    for (const field of nodes(tree, 'input')) {
+      if (field.props.ref) field.props.ref.current = { focus() { focused = field.props.id } }
+    }
+    pending.forEach(fn => fn()); return tree }
   async function settle() { for (let i = 0; i < 6; i++) { render(); await Promise.resolve() } return render() }
   function nodes(tree, type) { if (!tree || typeof tree !== 'object') return []; return [...(tree.type === type ? [tree] : []), ...React.Children.toArray(tree.props?.children).flatMap(child => nodes(child, type))] }
-  return { settle, nodes, html: tree => renderToStaticMarkup(tree), setRecords: next => { records = next }, session(next) { key = next; subscribers.forEach(fn => fn()) }, cancelled: () => cancelled, saved: () => saved }
+  return { settle, nodes, focused: () => focused, conflict(next) {
+    rejectSave = true
+    records = next
+    props.onSavedElsewhere = () => { props.keyRecords = next; props.onCancel = () => { cancelled = true } }
+  }, html: tree => renderToStaticMarkup(tree), setRecords: next => { records = next }, session(next) { key = next; subscribers.forEach(fn => fn()) }, cancelled: () => cancelled, saved: () => saved }
 }
 test('mounted replacement accepts shared unlock and saves selected key without another password', async () => {
   const m = mount(); await m.settle(); m.session({}); let tree = await m.settle()
@@ -73,4 +86,37 @@ test('same IDs with changed metadata fail membership before names render', async
   m.session({}); const tree = await m.settle()
   assert.ok(m.cancelled())
   assert.ok(!m.html(tree).includes('Private name'))
+})
+
+for (const initial of [[], rows.slice(0, 1)]) {
+  const action = initial.length ? 'Replace' : 'Add'
+  test(action + ' focuses the key field after metadata verification', async () => {
+    const m = mount(undefined, initial)
+    m.session({})
+    await m.settle()
+    assert.equal(m.focused(), 'add-key-theme-same-key')
+  })
+  test(action + ' preserves the failed save warning after parent refresh', async () => {
+    const m = mount(undefined, initial)
+    m.session({})
+    let tree = await m.settle()
+    m.nodes(tree, 'input')[0].props.onChange({ target: { value: 'synthetic' } })
+    tree = await m.settle()
+    m.conflict([rows[1]])
+    await m.nodes(tree, 'button')[0].props.onClick()
+    tree = await m.settle()
+    assert.equal(m.cancelled(), false)
+    assert.match(m.html(tree), /Saved keys changed/)
+    assert.equal(m.saved(), undefined)
+  })
+}
+test('shared unlock clears a previous password failure', async () => {
+  const m = mount()
+  let tree = await m.settle()
+  await m.nodes(tree, 'button')[0].props.onClick()
+  assert.match(m.html(await m.settle()), /password is incorrect/)
+  m.session({})
+  tree = await m.settle()
+  assert.match(m.html(tree), /Key to replace/)
+  assert.doesNotMatch(m.html(tree), /password is incorrect/)
 })
