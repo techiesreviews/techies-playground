@@ -2,8 +2,8 @@
 
 - Date: 2026-12-15
 - Owner: Codex
-- Status: in-progress
-- Disposition: pending
+- Status: complete
+- Disposition: inconclusive
 - Related version: 0.14.4
 - Related issue: TOOLS-623
 
@@ -18,7 +18,7 @@ Theme records already existed in the encrypted vault manager, but uploaded theme
 - After implementation: `kit unit --affected`, 68/68 passed; `npm test`, 443/443 passed.
 - `kit doctor`: initial required failure for missing dependencies; `npm ci --ignore-scripts` installed locked packages; rerun passed 17/17. Optional missing skills remain notes.
 - `kit build`: passed; existing >500 kB bundle warning remains.
-- T3 Chromium, isolated localhost:4186 profile, 1280 and 390 CSS pixels: seeded synthetic package records, created vault, saved fake theme key, replaced it, observed one encrypted `theme:same` record, unrelated theme stayed Add key, selection closed an unsaved form, manager showed `(Theme)`, Delete restored Add key, Lock required password. No sideways overflow at 390; key input 16px; no console errors observed. No WordPress boot or vendor activation was attempted. Stored package fixtures in this first check were synthetic records, not real paid binaries.
+- T3 Chromium, isolated localhost:4186 profile, 1280 and 390 CSS pixels: seeded synthetic package records, created vault, saved fake theme key, replaced it, observed one encrypted `theme:same` record, unrelated theme stayed Add key, selection closed an unsaved form, manager showed `(Theme)`, Delete restored Add key, Lock required password. No sideways overflow at 390; key input 16px; no console errors observed. No WordPress boot or vendor activation was attempted. First checks used seeded records. A later real mixed ZIP upload installed the two committed synthetic theme archives and plugin archive into the package vault; a same-name `license-demo.zip` plugin remained Add key after the theme key was saved. Explicit copy returned the expected fake key through a clipboard test adapter. Wrong password and injected unavailable storage showed clear errors without plaintext persistence. Exported recipe JSON contained the theme reference and no fake key.
 - No fake key in localStorage or page URL; vault record contained ciphertext only. Keys were not printed. Screenshots and full command logs retained in `.scratch/theme-license/`.
 - `kit ux`: fails ENOENT for missing `docs/agents/features.md`; project explicitly has no feature list, so no automatic UX tries occurred.
 
@@ -28,4 +28,8 @@ Current architecture, contracts, rebuild specification, testing guide, context, 
 
 ## Limits and next step
 
-Review and landing pending. Manual activation is deliberate. No paid vendor activation, full embedded WordPress launch, Firefox, or Safari is claimed. Theme keys never enter the launcher's recipe, history, Blueprint or export pipeline. Once a user enters any credential inside WordPress, vendor-managed site files/database may contain it; the launcher cannot promise that a manually modified snapshot is credential-free.
+Local implementation and checks are complete. Required Claude review and landing are blocked by its weekly limit (resets December 17, 02:00 Europe/Amsterdam); no PR was opened. Disposition remains inconclusive until independent review and preview verification. Manual activation is deliberate. No paid vendor activation, full embedded WordPress launch, Firefox, or Safari is claimed. Theme keys never enter the launcher's recipe, history, Blueprint or export pipeline. Once a user enters any credential inside WordPress, vendor-managed site files/database may contain it; the launcher cannot promise that a manually modified snapshot is credential-free.
+
+## Review receipt
+
+`ASE_OWNER=Codex ASE_REVIEW_MODEL=claude-opus-5-5 scripts/agents/kit go theme-license-review -- scripts/agents/kit review` failed before review. The receipt reports HTTP 429 `usage_limit_reached`, “You've hit your weekly limit · resets Dec 17, 2am (Europe/Amsterdam)”. Review usage: 0 input, cache creation, cache read and output tokens; $0. Implementation usage is unknown. No reviewer substitution, budget override, second look, PR, merge, board edit or live release occurred. Receipt: original checkout `.scratch/reviews/Codex/20261215T090702Z/run.log`.
