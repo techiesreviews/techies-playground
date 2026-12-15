@@ -285,3 +285,5 @@ TOOLS-623 session lifecycle: an open replacement follows the shared unlock, vali
 When another tab changes a theme's saved keys, keep the rejected save warning visible until the user closes the form. Focus the key input when verification finishes. A successful shared unlock clears the inline password error.
 
 When an inline save unlocks the vault, let the write finish before checking whether the form still matches the saved keys. A rejected write must keep its warning visible. If Licenses is open, the inline form must leave focus in that dialog.
+
+Keep a failed write visible even when browser storage cannot be read. Clear the unsaved key and offer Cancel. When a stale form closes, check whether Licenses is open at the moment of restoring focus. Leave focus in Licenses if it is open.

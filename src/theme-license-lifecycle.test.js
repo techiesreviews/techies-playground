@@ -42,7 +42,21 @@ function mount(readMetadata, initial = rows) {
     pending.forEach(fn => fn()); return tree }
   async function settle() { for (let i = 0; i < 6; i++) { render(); await Promise.resolve() } return render() }
   function nodes(tree, type) { if (!tree || typeof tree !== 'object') return []; return [...(tree.type === type ? [tree] : []), ...React.Children.toArray(tree.props?.children).flatMap(child => nodes(child, type))] }
-  return { settle, nodes, openManager() { managerOpen = true; focused = 'manager' },
+  return { settle, nodes,
+    failStorage() {
+      context.addLicense = async () => { throw new Error('Storage unavailable.') }
+      context.listLicenseMetadata = async () => { throw new Error('Read failed.') }
+    },
+    useThemeCancel() {
+      const row = source.slice(source.indexOf('addingKey={addingThemeKeyFor'))
+      const cancel = row.slice(row.indexOf('onCancelKey={') + 'onCancelKey={'.length, row.indexOf('onKeySaved=')).trim().slice(0, -1)
+      props.onCancel = runInNewContext('(' + cancel + ')', {
+        theme: props.plugin, setAddingThemeKeyFor: () => { cancelled = true },
+        window: { requestAnimationFrame: fn => queueMicrotask(fn) },
+        document: { getElementById: id => id === 'license-manager-title' ? managerOpen : { focus: () => { focused = id } } },
+      })
+    },
+    openManager() { managerOpen = true; focused = 'manager' },
     inlineUnlock(gate) {
       writeGate = gate
       context.unlockVaultSessionIfCurrent = async () => { this.session({}); return true }
@@ -156,3 +170,44 @@ for (const initial of [[], rows.slice(0, 1)]) {
     assert.equal(m.focused(), 'manager')
   })
 }
+
+for (const initial of [[], rows.slice(0, 1)]) {
+  const action = initial.length ? 'Replace' : 'Add'
+  for (const locked of [false, true]) {
+    test(action + ' retains a storage failure after a failed read, locked=' + locked, async () => {
+      const m = mount(undefined, initial)
+      if (locked) m.inlineUnlock(Promise.resolve())
+      else m.session({})
+      const form = await m.settle()
+      for (const input of m.nodes(form, 'input')) input.props.onChange({ target: { value: 'synthetic' } })
+      const ready = await m.settle()
+      m.failStorage()
+      await m.nodes(ready, 'button')[0].props.onClick()
+      const result = await m.settle()
+      assert.equal(m.cancelled(), false)
+      assert.match(m.html(result), /Your key was not saved/)
+      assert.doesNotMatch(m.html(result), /synthetic/)
+      assert.equal(m.saved(), undefined)
+    })
+  }
+  test(action + ' stale cancellation keeps focus in Licenses', async () => {
+    const m = mount(undefined, initial)
+    m.useThemeCancel()
+    await m.settle()
+    m.openManager()
+    m.setRecords([rows[1]])
+    m.session({})
+    await m.settle()
+    assert.equal(m.cancelled(), true)
+    assert.equal(m.focused(), 'manager')
+  })
+}
+
+test('cancel restores the theme button when Licenses is closed', async () => {
+  const m = mount(undefined, [])
+  m.useThemeCancel()
+  const form = await m.settle()
+  m.nodes(form, 'button').at(-1).props.onClick()
+  await Promise.resolve()
+  assert.equal(m.focused(), 'add-theme-key-button-same')
+})

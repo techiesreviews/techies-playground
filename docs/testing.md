@@ -278,3 +278,5 @@ TOOLS-623 session lifecycle: an open replacement follows the shared unlock, vali
 For theme Add and Replace, keep one tab open while another changes its saved records. Save from the first tab. Check that the warning survives the list refresh and the other key remains. Check keyboard focus after verification and clear an incorrect password warning by unlocking through Licenses.
 
 Start Add and Replace with the vault locked. Save a competing value in a second tab, then unlock and save inline. Check that the warning remains and only the other tab's value was saved. Open both forms with Enter and verify focus reaches the key field after verification. Repeat the unlock through Licenses and check focus stays inside the dialog.
+
+For Add and Replace, simulate unavailable storage on write and subsequent reads. Cover inline unlock and already unlocked sessions. Check the warning stays visible and the value is cleared. Change the record before a shared unlock. Confirm closing the stale form leaves focus in Licenses. With Licenses closed, Cancel returns focus to the theme button.

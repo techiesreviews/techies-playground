@@ -162,6 +162,13 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.10',
+    date: 'December 15, 2026',
+    title: 'Keep storage errors visible',
+    summary: 'You can see when a save fails even if the browser cannot reload your saved keys.',
+    changes: ['Closing an outdated form leaves keyboard focus in Licenses while it is open.'],
+  },
+  {
     version: '0.14.9',
     date: 'December 15, 2026',
     title: 'Unlock and save a key',
@@ -1616,7 +1623,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   const openRef = useRef(true)
   const [openingRecords] = useState(() => keyRecords)
   const [replacementId, setReplacementId] = useState(() => keyRecords?.length === 1 ? keyRecords[0].id : '')
-  const [saveConflict, setSaveConflict] = useState(false)
+  const [saveFailure, setSaveFailure] = useState('')
   const fieldId = `add-key-${kind}-${plugin.id}`
   useEffect(() => {
     // Set again on every mount: React's StrictMode runs this cleanup once before the real mount.
@@ -1649,7 +1656,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
 
   useEffect(() => {
     // An inline unlock starts a write. Let that write report any conflict first.
-    if (!sessionKey || saveConflict || busy) return undefined
+    if (!sessionKey || saveFailure || busy) return undefined
     let active = true
     setVaultState('unlocked')
     listLicenseMetadata().then(records => {
@@ -1671,7 +1678,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
       onCancel()
     })
     return () => { active = false }
-  }, [sessionKey, saveConflict, busy, openingRecords, kind, plugin.id, onCancel, onSavedElsewhere])
+  }, [sessionKey, saveFailure, busy, openingRecords, kind, plugin.id, onCancel, onSavedElsewhere])
 
   useEffect(() => {
     if (vaultState !== 'checking') return undefined
@@ -1731,6 +1738,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
       setMessage('Choose which saved key to replace.')
       return
     }
+    let writing = false
     setBusy(true)
     try {
       const replaceRecord = openingRecords?.find((record) => record.id === replacementId)
@@ -1744,6 +1752,7 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
           return
         }
       }
+      writing = true
       const stillOpen = await saveIfCurrent(
         () => addLicense(getVaultSessionKey(), { name: replaceRecord?.name || plugin.label, pluginId: `${kind}:${plugin.id}`, licenseKey, replaceRecord, expectedPackageRecordIds: openingRecords?.map((record) => record.id) }),
         () => openRef.current,
@@ -1758,10 +1767,15 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
       onSaved()
     } catch (caught) {
       if (!openRef.current) return
-      if (caught?.name === 'LicenseChangedError') {
-        setSaveConflict(true)
+      if (writing && caught?.name !== 'VaultChangedError') {
+        const conflict = caught?.name === 'LicenseChangedError'
+        setSaveFailure(conflict
+          ? 'Saved keys changed. Your key was not saved. Close this form and try again.'
+          : 'Your key was not saved. Check browser storage, then close this form and try again.')
         setLicenseKey('')
-        onSavedElsewhere()
+        setBusy(false)
+        if (conflict) onSavedElsewhere()
+        return
       }
       setMessage(caught instanceof Error ? caught.message : 'The license could not be saved.')
       if (caught?.name === 'VaultChangedError') {
@@ -1785,9 +1799,9 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   }
 
   if (!openRef.current) return null
-  if (saveConflict) return (
+  if (saveFailure) return (
     <div role="group" aria-label={`Save failed for ${plugin.label}`} onKeyDown={cancelOnEscape}>
-      <p role="alert" className="text-base/7 text-red-700 sm:text-sm/6">Saved keys changed. Your key was not saved. Close this form and try again.</p>
+      <p role="alert" className="text-base/7 text-red-700 sm:text-sm/6">{saveFailure}</p>
       <button type="button" className="min-h-11 rounded-lg px-3 text-neutral-800" onClick={onCancel}>Cancel</button>
     </div>
   )
@@ -3660,7 +3674,9 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                               onAddKey={setAddingThemeKeyFor}
                               onCancelKey={() => {
                                 setAddingThemeKeyFor('')
-                                window.requestAnimationFrame(() => document.getElementById(`add-theme-key-button-${theme.id}`)?.focus())
+                                window.requestAnimationFrame(() => {
+                                  if (!document.getElementById('license-manager-title')) document.getElementById(`add-theme-key-button-${theme.id}`)?.focus()
+                                })
                               }}
                               onKeySaved={() => { setAddingThemeKeyFor(''); refreshLicenseRecords() }}
                               onKeysChanged={refreshLicenseRecords}
@@ -3789,12 +3805,16 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                                 onKeysChanged={refreshLicenseRecords}
                                 onCancelKey={() => {
                                   setAddingKeyFor('')
-                                  window.requestAnimationFrame(() => document.getElementById(`add-key-button-${plugin.id}`)?.focus())
+                                  window.requestAnimationFrame(() => {
+                                    if (!document.getElementById('license-manager-title')) document.getElementById(`add-key-button-${plugin.id}`)?.focus()
+                                  })
                                 }}
                                 onKeySaved={() => {
                                   setAddingKeyFor('')
                                   refreshLicenseRecords()
-                                  window.requestAnimationFrame(() => document.getElementById(`plugin-${plugin.id}`)?.focus())
+                                  window.requestAnimationFrame(() => {
+                                    if (!document.getElementById('license-manager-title')) document.getElementById(`plugin-${plugin.id}`)?.focus()
+                                  })
                                 }}
                               />
                             ))}
