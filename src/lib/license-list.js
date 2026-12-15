@@ -30,5 +30,5 @@ export function licenseRecordLabel(record, records) {
   if (duplicates.length < 2) return record.name
   const date = record.createdAt || 'Unknown date'
   const ordinal = duplicates.map(item => item.id).sort().indexOf(record.id) + 1
-  return `${record.name} · ${date} · ${ordinal}`
+  return `${ordinal} · ${record.name} · ${date}`
 }

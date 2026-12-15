@@ -272,3 +272,5 @@ Regression evidence: `theme-license.test.js` checks shared-form wiring and names
 ### TOOLS-623 follow-up
 
 The replacement chooser renders saved names only while the vault session is unlocked. Multiple entries require unlocking before choosing a replacement. Duplicate names use the same saved timestamp and stable entry number in the chooser and license manager, without key material. The manager measures its rendered width, wraps deletion confirmation text and preserves outside-click focus. Escape and explicit Close restore the trigger. Regression checks inspect the actual snapshot Blob and ZIP entries using the pinned PHP runtime and test pointer access at narrow and desktop widths with CSS anchors disabled.
+
+TOOLS-623 session lifecycle: an open replacement follows the shared unlock, validates its captured record membership before showing names, and closes on any Lock or Reset notification, including an already locked vault. Late metadata reads cannot restore choices. Duplicate labels put the stable entry number first, including the closed chooser at 320px. See `src/theme-license-lifecycle.test.js` and the 15 December R3 change record.

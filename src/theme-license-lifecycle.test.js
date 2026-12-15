@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { transformSync } from 'esbuild'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { licenseRecordLabel } from './lib/license-list.js'
+
+const source = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
+const form = source.slice(source.indexOf('function AddKeyForm('), source.indexOf('function KeyPlusIcon('))
+const compiled = transformSync(`${form}\nglobalThis.Form = AddKeyForm`, { loader: 'jsx' }).code
+const rows = ['a', 'b'].map(id => ({ id, name: 'Private name', pluginId: 'theme:same', createdAt: '2026-12-15' }))
+function mount(readMetadata) {
+  const values = [], effects = [], subscribers = new Set()
+  let cursor, pending, key = null, cancelled = false, records = rows, saved
+  const context = {
+    React, inputClassName: '', licenseRecordLabel, LockClosedIcon: () => null,
+    Select: ({ children, ...props }) => React.createElement('select', props, children),
+    useState(initial) { const i = cursor++; if (!(i in values)) values[i] = typeof initial === 'function' ? initial() : initial; return [values[i], next => { values[i] = next; }] },
+    useRef(initial) { const [ref] = context.useState({ current: initial }); return ref },
+    useSyncExternalStore: () => key,
+    useEffect(fn, deps) { const i = cursor++; if (!effects[i] || deps.some((v, j) => v !== effects[i].deps[j])) pending.push(() => { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() } }) },
+    subscribeVaultSession(fn) { subscribers.add(fn); return () => subscribers.delete(fn) },
+    isVaultSessionUnlocked: () => Boolean(key), getVaultSessionKey: () => key,
+    getLicenseVaultStatus: async () => ({ initialized: true }), listLicenseMetadata: readMetadata || (async () => records),
+    addLicense: async (_, data) => { saved = data }, saveIfCurrent: async (fn, current) => { await fn(); return current() },
+  }
+  runInNewContext(compiled, context)
+  const props = { plugin: { id: 'same', label: 'Package' }, kind: 'theme', keyRecords: rows, onCancel: () => { cancelled = true }, onSaved: () => {}, onSavedElsewhere: () => {} }
+  function render() { cursor = 0; pending = []; const tree = context.Form(props); pending.forEach(fn => fn()); return tree }
+  async function settle() { for (let i = 0; i < 6; i++) { render(); await Promise.resolve() } return render() }
+  function nodes(tree, type) { if (!tree || typeof tree !== 'object') return []; return [...(tree.type === type ? [tree] : []), ...React.Children.toArray(tree.props?.children).flatMap(child => nodes(child, type))] }
+  return { settle, nodes, html: tree => renderToStaticMarkup(tree), setRecords: next => { records = next }, session(next) { key = next; subscribers.forEach(fn => fn()) }, cancelled: () => cancelled, saved: () => saved }
+}
+test('mounted replacement accepts shared unlock and saves selected key without another password', async () => {
+  const m = mount(); await m.settle(); m.session({}); let tree = await m.settle()
+  assert.ok(m.html(tree).includes('Key to replace'))
+  assert.ok(!m.html(tree).includes('Master password'))
+  // Select is a function component in this hook-level mounted harness.
+  const chooser = find(tree, node => node.props?.label === 'Key to replace'); chooser.props.onChange({ target: { value: 'b' } })
+  m.nodes(tree, 'input').find(node => node.props.id.endsWith('-key')).props.onChange({ target: { value: 'synthetic replacement' } })
+  tree = await m.settle(); await m.nodes(tree, 'button')[0].props.onClick()
+  assert.equal(m.saved().replaceRecord.id, 'b')
+})
+function find(tree, predicate) { if (!tree || typeof tree !== 'object') return; if (predicate(tree)) return tree; for (const child of React.Children.toArray(tree.props?.children)) { const found = find(child, predicate); if (found) return found } }
+test('mounted replacement closes on reset notification even when already locked', async () => {
+  const m = mount(); await m.settle(); m.session(null); await m.settle(); assert.ok(m.cancelled())
+})
+test('mounted replacement never renders records absent from recreated vault', async () => {
+  const m = mount(); await m.settle(); m.setRecords([]); m.session({}); const tree = await m.settle()
+  assert.ok(!m.html(tree).includes('Private name')); assert.ok(m.cancelled())
+})
+test('duplicate labels put visible distinguishing number first', () => {
+  assert.match(licenseRecordLabel(rows[0], rows), /^1 · /)
+  assert.match(licenseRecordLabel(rows[1], rows), /^2 · /)
+})
+
+test('late metadata from an old session cannot reveal names after lock and recreation', async () => {
+  let finish
+  const pending = new Promise(resolve => { finish = resolve })
+  const m = mount(() => pending)
+  await m.settle(); m.session({}); await m.settle()
+  m.session(null); m.session({}); finish(rows)
+  const tree = await m.settle()
+  assert.ok(m.cancelled())
+  assert.ok(!m.html(tree).includes('Private name'))
+  assert.equal(m.saved(), undefined)
+})
+test('same IDs with changed metadata fail membership before names render', async () => {
+  const m = mount(); await m.settle()
+  m.setRecords(rows.map(row => ({ ...row, name: 'New vault name' })))
+  m.session({}); const tree = await m.settle()
+  assert.ok(m.cancelled())
+  assert.ok(!m.html(tree).includes('Private name'))
+})

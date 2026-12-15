@@ -10,3 +10,5 @@ Use an isolated browser profile. These fixtures contain no vendor service and ca
 6. Export a recipe and inspect browser localStorage and the license database. No fake key belongs in recipe JSON, draft/history, URL or plaintext vault records.
 
 The launcher saves and retrieves the key only. Activate through the vendor's WordPress screen when using a real paid theme. Do not send the synthetic keys to a vendor. The launcher does not add theme credentials to a snapshot; manually entered WordPress credentials follow the vendor's storage behavior.
+
+Keep Replace key open while unlocking through Licenses: the chooser appears without another password. Duplicate choices begin with different numbers at 320px. Lock closes a replacement; Reset and creation of a new vault never restore its old choices.

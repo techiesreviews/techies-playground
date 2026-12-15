@@ -12,10 +12,11 @@ const form = source.slice(source.indexOf('function AddKeyForm('), source.indexOf
 const compiled = transformSync(`${form}\n globalThis.Form = AddKeyForm`, { loader: 'jsx', jsx: 'transform' }).code
 function renderForm(unlocked) {
   let state = 0
+  const key = unlocked ? {} : null
   const context = {
     React, inputClassName: '', licenseRecordLabel,
-    useSyncExternalStore: () => unlocked, subscribeVaultSession: () => {}, isVaultSessionUnlocked: () => unlocked,
-    useState: initial => [state++ === 0 ? (unlocked ? 'unlocked' : 'locked') : typeof initial === 'function' ? initial() : initial, () => {}],
+    getVaultSessionKey: () => key, useSyncExternalStore: () => key, subscribeVaultSession: () => {}, isVaultSessionUnlocked: () => unlocked,
+    useState: initial => [state++ === 0 ? key : state === 2 ? (unlocked ? 'unlocked' : 'locked') : typeof initial === 'function' ? initial() : initial, () => {}],
     useRef: value => ({ current: value }), useEffect: () => {}, LockClosedIcon: () => null,
     Select: ({ children, ...props }) => React.createElement('select', props, children),
   }
@@ -32,6 +33,6 @@ test('locked replacement does not render private names or chooser anywhere in DO
 })
 test('unlocked duplicate replacement choices remain distinct and match manager labels', () => {
   const html = renderForm(true)
-  assert.ok(html.includes('Private saved name · 2026-12-15T10:00:00Z · 1'))
-  assert.ok(html.includes('Private saved name · 2026-12-15T10:00:00Z · 2'))
+  assert.ok(html.includes('1 · Private saved name · 2026-12-15T10:00:00Z'))
+  assert.ok(html.includes('2 · Private saved name · 2026-12-15T10:00:00Z'))
 })

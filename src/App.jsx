@@ -162,11 +162,11 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
-    version: '0.14.6',
+    version: '0.14.7',
     date: 'December 15, 2026',
     title: 'Keep every saved theme key safe',
     summary: 'Choose which named key to replace. Other keys stay saved.',
-    changes: ['Unlock before choosing a saved key. Duplicate names show saved dates and entry numbers.', 'Stale saves stop safely. Copy and Delete stay reachable on narrow screens and with larger text.'],
+    changes: ['Unlock once across Licenses and replacement forms. Reset clears old choices. Duplicate names show entry numbers first.', 'Stale saves stop safely. Copy and Delete stay reachable on narrow screens and with larger text.'],
   },
   {
     version: '0.14.4',
@@ -1582,7 +1582,9 @@ const inputClassName = 'w-full rounded-lg bg-white px-3 py-2.5 text-base/7 font-
 // validation attributes either: they would block the launch form (createLicenseVault
 // checks the 12-character minimum on Save).
 function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsewhere, onCancel }) {
-  const sessionUnlocked = useSyncExternalStore(subscribeVaultSession, isVaultSessionUnlocked)
+  const sessionKey = useSyncExternalStore(subscribeVaultSession, getVaultSessionKey)
+  const sessionUnlocked = Boolean(sessionKey)
+  const [verifiedKey, setVerifiedKey] = useState(null)
   const [vaultState, setVaultState] = useState(() => (isVaultSessionUnlocked() ? 'unlocked' : 'checking'))
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -1602,12 +1604,53 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
     }
   }, [])
 
+  useEffect(() => subscribeVaultSession(() => {
+    // Invalidate immediately, before any pending operation can update this form.
+    if (!getVaultSessionKey()) {
+      setPassword('')
+      setConfirmation('')
+      setLicenseKey('')
+      setVerifiedKey(null)
+      if (openingRecords?.length) {
+        openRef.current = false
+        onCancel()
+      } else setVaultState('checking')
+    }
+  }), [openingRecords, onCancel])
+
+  useEffect(() => {
+    if (!sessionKey) return undefined
+    let active = true
+    setPassword('')
+    setConfirmation('')
+    setVaultState('unlocked')
+    listLicenseMetadata().then(records => {
+      if (!active || !openRef.current || getVaultSessionKey() !== sessionKey) return
+      const current = records.filter(record => record.pluginId === `${kind}:${plugin.id}`)
+      const matches = current.length === (openingRecords?.length || 0) && current.every(record =>
+        openingRecords?.some(old => old.id === record.id && old.name === record.name && old.createdAt === record.createdAt))
+      if (!matches) {
+        openRef.current = false
+        onSavedElsewhere()
+        onCancel()
+        return
+      }
+      setVerifiedKey(sessionKey)
+    }).catch(() => {
+      if (!active || !openRef.current) return
+      openRef.current = false
+      onSavedElsewhere()
+      onCancel()
+    })
+    return () => { active = false }
+  }, [sessionKey, openingRecords, kind, plugin.id, onCancel, onSavedElsewhere])
+
   useEffect(() => {
     if (vaultState !== 'checking') return undefined
     let active = true
     getLicenseVaultStatus()
       .then(({ initialized }) => {
-        if (active) setVaultState(initialized ? 'locked' : 'none')
+        if (active) setVaultState(getVaultSessionKey() ? 'unlocked' : initialized ? 'locked' : 'none')
       })
       .catch(() => {
         if (!active) return
@@ -1638,7 +1681,8 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
   }
 
   async function save() {
-    if (busy || vaultState === 'checking') return
+    if (busy || vaultState === 'checking' || !openRef.current) return
+    if (sessionUnlocked && verifiedKey !== sessionKey) return
     if (openingRecords?.length > 1 && !sessionUnlocked) { await unlockForChoice(); return }
     if (vaultState === 'unlocked' && !isVaultSessionUnlocked()) {
       setMessage('The vault was locked. Enter your master password to save the key.')
@@ -1707,8 +1751,9 @@ function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsew
     onCancel()
   }
 
-  if (vaultState === 'checking') return <p className="text-base/7 text-neutral-600 sm:text-sm/6">Opening the encrypted vault.</p>
-  const locked = vaultState !== 'unlocked' || !sessionUnlocked
+  if (!openRef.current) return null
+  if (vaultState === 'checking' || (sessionUnlocked && verifiedKey !== sessionKey)) return <p className="text-base/7 text-neutral-600 sm:text-sm/6">Opening the encrypted vault.</p>
+  const locked = !sessionUnlocked
   return (
     <div role="group" aria-label={`Add a license key for ${plugin.label}`} onKeyDown={cancelOnEscape} className="grid gap-3 rounded-lg bg-white p-3 ring-1 ring-neutral-950/10">
       {!locked && openingRecords?.length > 1 && <Select id={`${fieldId}-replacement`} label="Key to replace" value={replacementId} onChange={(event) => setReplacementId(event.target.value)}>
