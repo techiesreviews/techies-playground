@@ -212,3 +212,12 @@ Recipe autosave uses validated serialization; invalid form input removes the sto
 ## Page-wide package drops
 
 App registers capture-phase window drag listeners with cleanup and a nested-entry counter. File drags show a fixed upload overlay above launcher dialogs and the runtime frame; text/link drags retain native behavior. Drop copies FileList immediately and queues sequential imports. Each file is independently classified and persisted, then both libraries refresh. Detection inspects root or single-folder PHP/style.css headers, ignores metadata/hidden paths, limits candidate header files to 2 MiB, and rejects unknown or mixed-type archives. ZIP contents stay local; zip.js workers are disabled. A drag that begins directly inside the cross-origin WordPress iframe cannot be observed by the launcher until it crosses the parent page; once visible, the overlay covers that frame.
+
+
+## TOOLS-623: uploaded theme license keys
+
+Uploaded theme rows use the existing key-plus form and encrypted license vault. Add key becomes Replace key after saving. Replacement atomically removes prior records for that exact `theme:<id>` and saves the new ciphertext, retaining plugin records (even with the same slug), other themes, and unrelated legacy entries. The AES-GCM metadata format and database version stay unchanged. Lock, wrong-password, reset and damaged-storage behavior reuse the existing vault guards.
+
+The selected uploaded theme counts in saved-key totals; directory and unselected themes do not. Theme selection closes the inline key form. Theme keys are never sent through the plugin-only Freemius activation flow. Use the row's **Copy key in Licenses; enter it in WordPress** action to open the existing manager, unlock and copy the theme key, or delete it there. Enter the key in the theme vendor's WordPress screen. This is manual activation, with no claimed vendor activation result. Recipes, Blueprints, history and snapshots receive no theme key from the launcher. A user who manually enters a key inside WordPress must remove vendor-stored credentials before sharing that site's snapshot.
+
+Demo: [theme](../public/demo/license-demo.zip), [second theme](../public/demo/license-other.zip), [same-slug plugin](../public/demo/license-demo-plugin.zip). These synthetic packages contain no vendor SDK or license request. See [the demo steps](demo-theme-licenses.md) and [change record](changes/2026-12-15-theme-license-keys.md).

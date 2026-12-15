@@ -248,6 +248,8 @@ function fakeVaultDatabase(stored, { beforeTransaction = () => {} } = {}) {
         objectStore() { return {
           get(id) { return settle({ result: stored.get(id) }) },
           put(record) { writes.push(record); return settle({}) },
+          getAll() { return settle({ result: [...stored.values()].filter((record) => record.id !== 'vault') }) },
+          delete(id) { writes.push({ deleteId: id }); return settle({}) },
         } },
       }
       function settle(operation) {
@@ -258,7 +260,7 @@ function fakeVaultDatabase(stored, { beforeTransaction = () => {} } = {}) {
           pending -= 1
           if (pending === 0 && !aborted) queueMicrotask(() => {
             if (aborted || pending) return
-            for (const record of writes) stored.set(record.id, record)
+            for (const record of writes) { if (record.deleteId) stored.delete(record.deleteId); else stored.set(record.id, record) }
             transaction.oncomplete?.()
           })
         })
@@ -313,4 +315,21 @@ test('a vault reset and recreated between the key check and the write saves noth
   } finally {
     globalThis.indexedDB = originalIndexedDB
   }
+})
+
+test('theme replacement removes only matching theme keys and preserves legacy and identical plugin slugs', async () => {
+  const { addLicense } = await import('./license-vault.js')
+  const original = globalThis.indexedDB
+  const key = await deriveLicenseVaultKey('synthetic master password', new Uint8Array(16), 1000)
+  const stored = new Map([['vault', await vaultMeta(key)], ['theme-old', { id: 'theme-old', pluginId: 'theme:same' }], ['plugin-old', { id: 'plugin-old', pluginId: 'plugin:same' }], ['legacy', { id: 'legacy', pluginId: 'same' }]])
+  globalThis.indexedDB = fakeVaultDatabase(stored)
+  try {
+    const id = await addLicense(key, { name: 'Theme', pluginId: 'theme:same', licenseKey: 'fake-theme', replacePackage: true })
+    assert.equal(stored.has('theme-old'), false)
+    assert.equal(stored.has('plugin-old'), true)
+    assert.equal(stored.has('legacy'), true)
+    const record = stored.get(id)
+    assert.equal(record.pluginId, 'theme:same')
+    assert.equal(await decryptLicenseSecret(key, record, new TextEncoder().encode(`license-v1\0${id}\0theme:same\0Theme`)), 'fake-theme')
+  } finally { globalThis.indexedDB = original }
 })

@@ -79,7 +79,7 @@ function vaultChangedError() {
 
 // Writes the license only if the meta record is still the one whose verifier the key opened,
 // in one transaction, so a reset and recreation after that check cannot slip in before the write.
-function putLicenseIfVaultUnchanged(checkedMeta, record) {
+function putLicenseIfVaultUnchanged(checkedMeta, record, replacePackage) {
   return openDatabase().then((database) => new Promise((resolve, reject) => {
     const transaction = database.transaction([META_STORE, LICENSE_STORE], 'readwrite')
     let changed = false
@@ -92,7 +92,16 @@ function putLicenseIfVaultUnchanged(checkedMeta, record) {
         transaction.abort()
         return
       }
-      transaction.objectStore(LICENSE_STORE).put(record)
+      const licenses = transaction.objectStore(LICENSE_STORE)
+      if (replacePackage) {
+        const existing = licenses.getAll()
+        existing.onsuccess = () => {
+          for (const previous of existing.result) {
+            if (previous.pluginId === record.pluginId) licenses.delete(previous.id)
+          }
+          licenses.put(record)
+        }
+      } else licenses.put(record)
     }
     transaction.oncomplete = () => {
       database.close()
@@ -192,7 +201,7 @@ export async function listLicenseMetadata() {
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt))
 }
 
-export async function addLicense(key, { name, pluginId, licenseKey }) {
+export async function addLicense(key, { name, pluginId, licenseKey, replacePackage = false }) {
   const normalizedName = typeof name === 'string' ? name.trim() : ''
   const normalizedPluginId = typeof pluginId === 'string' ? pluginId.trim() : ''
   if (!normalizedName) throw new Error('Give the license a name.')
@@ -217,7 +226,7 @@ export async function addLicense(key, { name, pluginId, licenseKey }) {
     ...metadata,
     ...encrypted,
     createdAt: new Date().toISOString(),
-  })
+  }, replacePackage)
   return id
 }
 

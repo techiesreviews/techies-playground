@@ -19,7 +19,7 @@ export function licenseListBlocksLaunch(recipe, list) {
 // savedKeyPackages is null while the list is unread, so the saved count shows as unknown.
 export function keyCounts(recipe, savedKeyPackages) {
   return {
-    total: recipe.plugins.length,
-    saved: savedKeyPackages === null ? null : recipe.plugins.filter((id) => savedKeyPackages.has(`plugin:${id}`)).length,
+    total: recipe.plugins.length + (recipe.theme ? 1 : 0),
+    saved: savedKeyPackages === null ? null : recipe.plugins.filter((id) => savedKeyPackages.has(`plugin:${id}`)).length + (recipe.theme && savedKeyPackages.has(`theme:${recipe.theme}`) ? 1 : 0),
   }
 }

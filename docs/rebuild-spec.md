@@ -269,3 +269,12 @@ A rebuild is not equivalent until it passes the automated contracts and manually
 ## Recipe URL security (0.7.1)
 
 Recipe URLs reject userinfo and recognized credential/signature query or fragment parameter names, including encoded/case-varied aliases. Public HTTPS URLs, benign query parameters and loopback HTTP remain supported. Landing paths reject external authorities, backslashes and control characters. Invalid form input remains in memory; draft autosave removes the stored draft until validation succeeds. Previously stored invalid drafts and individual invalid library/history records are discarded on load; unreadable whole lists are kept and flagged. Arbitrary credentials embedded in otherwise ordinary text or URL paths cannot be recognized reliably; users must supply public, credential-free sources.
+
+
+## TOOLS-623: uploaded theme license keys
+
+Uploaded theme rows use the existing key-plus form and encrypted license vault. Add key becomes Replace key after saving. Replacement atomically removes prior records for that exact `theme:<id>` and saves the new ciphertext, retaining plugin records (even with the same slug), other themes, and unrelated legacy entries. The AES-GCM metadata format and database version stay unchanged. Lock, wrong-password, reset and damaged-storage behavior reuse the existing vault guards.
+
+The selected uploaded theme counts in saved-key totals; directory and unselected themes do not. Theme selection closes the inline key form. Theme keys are never sent through the plugin-only Freemius activation flow. Use the row's **Copy key in Licenses; enter it in WordPress** action to open the existing manager, unlock and copy the theme key, or delete it there. Enter the key in the theme vendor's WordPress screen. This is manual activation, with no claimed vendor activation result. Recipes, Blueprints, history and snapshots receive no theme key from the launcher. A user who manually enters a key inside WordPress must remove vendor-stored credentials before sharing that site's snapshot.
+
+Demo: [theme](../public/demo/license-demo.zip), [second theme](../public/demo/license-other.zip), [same-slug plugin](../public/demo/license-demo-plugin.zip). These synthetic packages contain no vendor SDK or license request. See [the demo steps](demo-theme-licenses.md) and [change record](changes/2026-12-15-theme-license-keys.md).

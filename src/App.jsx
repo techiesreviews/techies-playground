@@ -161,6 +161,13 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.4',
+    date: 'December 15, 2026',
+    title: 'Save license keys for uploaded themes',
+    summary: 'Add or replace an encrypted key beside an uploaded theme.',
+    changes: ['Use Licenses to copy or remove a theme key, then enter it in WordPress. Theme keys stay separate from plugin keys.'],
+  },
+  {
     version: '0.14.3',
     date: 'December 2, 2026',
     title: 'The old practice address is gone',
@@ -1522,7 +1529,7 @@ function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onC
                               </span>
                             ) : (
                               <>
-                                <span className="block truncate">{record.name}</span>
+                                <span className="block truncate">{record.name}{record.pluginId?.startsWith('theme:') ? ' (Theme)' : ''}</span>
                                 <ClipboardDocumentIcon className="pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:opacity-0 absolute top-4.5 right-9 size-4 shrink-0 fill-neutral-500 sm:top-4" />
                               </>
                             )}
@@ -1564,7 +1571,7 @@ const inputClassName = 'w-full rounded-lg bg-white px-3 py-2.5 text-base/7 font-
 // instead of a nested <form>; Enter in a field saves instead of launching. No HTML
 // validation attributes either: they would block the launch form (createLicenseVault
 // checks the 12-character minimum on Save).
-function AddKeyForm({ plugin, onSaved, onSavedElsewhere, onCancel }) {
+function AddKeyForm({ plugin, kind = 'plugin', replacePackage = false, onSaved, onSavedElsewhere, onCancel }) {
   const [vaultState, setVaultState] = useState(() => (isVaultSessionUnlocked() ? 'unlocked' : 'checking'))
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -1573,7 +1580,7 @@ function AddKeyForm({ plugin, onSaved, onSavedElsewhere, onCancel }) {
   const [message, setMessage] = useState('')
   const firstFieldRef = useRef(null)
   const openRef = useRef(true)
-  const fieldId = `add-key-${plugin.id}`
+  const fieldId = `add-key-${kind}-${plugin.id}`
   useEffect(() => {
     // Set again on every mount: React's StrictMode runs this cleanup once before the real mount.
     openRef.current = true
@@ -1632,7 +1639,7 @@ function AddKeyForm({ plugin, onSaved, onSavedElsewhere, onCancel }) {
         }
       }
       const stillOpen = await saveIfCurrent(
-        () => addLicense(getVaultSessionKey(), { name: plugin.label, pluginId: `plugin:${plugin.id}`, licenseKey }),
+        () => addLicense(getVaultSessionKey(), { name: plugin.label, pluginId: `${kind}:${plugin.id}`, licenseKey, replacePackage }),
         () => openRef.current,
       )
       if (!stillOpen) {
@@ -1774,11 +1781,12 @@ function PluginRow({ plugin, selected, installResult, keysLoaded = true, keySave
   )
 }
 
-function ThemeRow({ theme, selected, onSelect, onReplace, onRemove }) {
+function ThemeRow({ theme, selected, keysLoaded, keySaved, addingKey, onAddKey, onCancelKey, onKeySaved, onKeysChanged, onManageKeys, onSelect, onReplace, onRemove }) {
   const size = `${(theme.size / 1024 / 1024).toFixed(1)} MB`
   const versionHint = theme.versionHint || extractVersionHint(theme.filename)
   const packageDetails = [versionHint && `version ${versionHint}`, size, 'stored only in this browser'].filter(Boolean).join(', ')
   return (
+    <>
     <div className="group flex min-w-0 items-start gap-3 border-t border-neutral-950/8 py-4 first:border-t-0 first:pt-0 last:pb-0 any-pointer-coarse:flex-wrap">
       <PackageArtwork label={theme.label} kind="theme" />
       <div className="min-w-0 flex-1 basis-40 text-base/7 sm:text-sm/6">
@@ -1792,6 +1800,12 @@ function ThemeRow({ theme, selected, onSelect, onReplace, onRemove }) {
         />
         <p className="truncate pl-8 font-mono text-base/7 text-neutral-500 sm:pl-7 sm:text-sm/6">{theme.id}</p>
       </div>
+      {keysLoaded && !addingKey && (
+        <button type="button" id={`add-theme-key-button-${theme.id}`} onClick={() => onAddKey(theme.id)} aria-label={`${keySaved ? 'Replace' : 'Add'} a license key for ${theme.label}`} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-white px-2 text-sm/5 font-medium text-neutral-800 ring-1 ring-neutral-950/10 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
+          {keySaved ? <KeyIcon className="size-4 fill-teal-700" /> : <KeyPlusIcon />}
+          {keySaved ? 'Replace key' : 'Add key'}
+        </button>
+      )}
       <div className="flex shrink-0 items-center gap-1 pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100">
         <button
           type="button"
@@ -1811,6 +1825,9 @@ function ThemeRow({ theme, selected, onSelect, onReplace, onRemove }) {
         </button>
       </div>
     </div>
+    {addingKey && <AddKeyForm key={`theme:${theme.id}`} plugin={theme} kind="theme" replacePackage onSaved={onKeySaved} onSavedElsewhere={onKeysChanged} onCancel={onCancelKey} />}
+    {keySaved && <button type="button" onClick={onManageKeys} className="min-h-11 rounded-lg px-3 text-left text-sm/6 text-teal-800 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-teal-600">Copy key in Licenses; enter it in WordPress</button>}
+    </>
   )
 }
 
@@ -2081,6 +2098,7 @@ export default function App() {
   const activeSetupTabRef = useRef(null)
   const launchRef = useRef(null)
   const [addingKeyFor, setAddingKeyFor] = useState('')
+  const [addingThemeKeyFor, setAddingThemeKeyFor] = useState('')
   const [unlockPending, setUnlockPending] = useState(false)
   const unlockResolveRef = useRef(null)
   const [licenseFill, setLicenseFill] = useState([])
@@ -2844,11 +2862,13 @@ export default function App() {
   }
 
   function chooseTheme(id) {
+    setAddingThemeKeyFor('')
     if (id) setThemeRecency((current) => markPluginSelected(current, id))
     updateRecipe({ theme: id, repositoryTheme: '' })
   }
 
   function chooseRepositoryTheme(slug) {
+    setAddingThemeKeyFor('')
     updateRecipe({ repositoryTheme: slug, theme: '' })
   }
 
@@ -2860,6 +2880,7 @@ export default function App() {
   }
 
   async function handleRemoveTheme(id) {
+    setAddingThemeKeyFor('')
     await removeTheme(id)
     setThemeRecency((current) => forgetPluginRecency(current, id))
     if (recipe.theme === id) updateRecipe({ theme: '' })
@@ -3508,6 +3529,17 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                               key={theme.id}
                               theme={theme}
                               selected={recipe.theme === theme.id}
+                              keysLoaded={licenseRecords !== null}
+                              keySaved={savedKeyPackages.has(`theme:${theme.id}`)}
+                              addingKey={addingThemeKeyFor === theme.id}
+                              onAddKey={setAddingThemeKeyFor}
+                              onCancelKey={() => {
+                                setAddingThemeKeyFor('')
+                                window.requestAnimationFrame(() => document.getElementById(`add-theme-key-button-${theme.id}`)?.focus())
+                              }}
+                              onKeySaved={() => { setAddingThemeKeyFor(''); refreshLicenseRecords() }}
+                              onKeysChanged={refreshLicenseRecords}
+                              onManageKeys={() => setShowLicenseManager(true)}
                               onSelect={chooseTheme}
                               onReplace={replaceThemeZip}
                               onRemove={handleRemoveTheme}

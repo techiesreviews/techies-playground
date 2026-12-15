@@ -256,3 +256,12 @@ The stronger local-helper concept and its additional constraints are documented 
 ### Launcher-owned tester editions
 
 The WordPress option `techies_launcher_testers` stores an array of built-in tester package IDs that the launcher selected and confirmed active. Directory installs record ownership in the Blueprint; uploaded tester installs refresh it after activation. A later launch deactivates competing editions of selected testers and previously owned editions removed from the setup. Testers with no recorded ownership are preserved when absent from the setup. Older sites without this option are not assigned ownership by inference. This is site-local WordPress data and contains no licence keys.
+
+
+## TOOLS-623: uploaded theme license keys
+
+Uploaded theme rows use the existing key-plus form and encrypted license vault. Add key becomes Replace key after saving. Replacement atomically removes prior records for that exact `theme:<id>` and saves the new ciphertext, retaining plugin records (even with the same slug), other themes, and unrelated legacy entries. The AES-GCM metadata format and database version stay unchanged. Lock, wrong-password, reset and damaged-storage behavior reuse the existing vault guards.
+
+The selected uploaded theme counts in saved-key totals; directory and unselected themes do not. Theme selection closes the inline key form. Theme keys are never sent through the plugin-only Freemius activation flow. Use the row's **Copy key in Licenses; enter it in WordPress** action to open the existing manager, unlock and copy the theme key, or delete it there. Enter the key in the theme vendor's WordPress screen. This is manual activation, with no claimed vendor activation result. Recipes, Blueprints, history and snapshots receive no theme key from the launcher. A user who manually enters a key inside WordPress must remove vendor-stored credentials before sharing that site's snapshot.
+
+Demo: [theme](../public/demo/license-demo.zip), [second theme](../public/demo/license-other.zip), [same-slug plugin](../public/demo/license-demo-plugin.zip). These synthetic packages contain no vendor SDK or license request. See [the demo steps](demo-theme-licenses.md) and [change record](changes/2026-12-15-theme-license-keys.md).

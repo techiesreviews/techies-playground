@@ -43,3 +43,11 @@ test('TOOLS-438: a failed retry has its own message so the user sees the retry h
   assert.ok(LICENSE_LIST_RETRY_ERROR)
   assert.notEqual(LICENSE_LIST_READ_ERROR, LICENSE_LIST_RETRY_ERROR)
 })
+
+test('TOOLS-623: selected uploaded theme counts separately from the identical plugin slug', () => {
+  const recipe = { plugins: ['same'], theme: 'same' }
+  assert.deepEqual(keyCounts(recipe, new Set(['plugin:same'])), { total: 2, saved: 1 })
+  assert.deepEqual(keyCounts(recipe, new Set(['theme:same'])), { total: 2, saved: 1 })
+  assert.deepEqual(keyCounts(recipe, new Set(['theme:other'])), { total: 2, saved: 0 })
+  assert.deepEqual(keyCounts({ plugins: [], repositoryTheme: 'same' }, new Set(['theme:same'])), { total: 0, saved: 0 })
+})
