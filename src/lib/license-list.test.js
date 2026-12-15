@@ -43,3 +43,22 @@ test('TOOLS-438: a failed retry has its own message so the user sees the retry h
   assert.ok(LICENSE_LIST_RETRY_ERROR)
   assert.notEqual(LICENSE_LIST_READ_ERROR, LICENSE_LIST_RETRY_ERROR)
 })
+
+test('TOOLS-623: selected uploaded theme counts separately from the identical plugin slug', () => {
+  const recipe = { plugins: ['same'], theme: 'same' }
+  assert.deepEqual(keyCounts(recipe, new Set(['plugin:same'])), { total: 2, saved: 1 })
+  assert.deepEqual(keyCounts(recipe, new Set(['theme:same'])), { total: 2, saved: 1 })
+  assert.deepEqual(keyCounts(recipe, new Set(['theme:other'])), { total: 2, saved: 0 })
+  assert.deepEqual(keyCounts({ plugins: [], repositoryTheme: 'same' }, new Set(['theme:same'])), { total: 0, saved: 0 })
+})
+
+
+test('duplicate labels use date, time and a stable unique fallback without secrets', async () => {
+  const { licenseRecordLabel } = await import('./license-list.js')
+  const rows = ['b', 'a'].map(id => ({ id, name: 'Same', pluginId: 'theme:same', createdAt: '2026-12-15T10:00:00.000Z', licenseKey: 'secret' }))
+  const labels = rows.map(row => licenseRecordLabel(row, rows))
+  assert.notEqual(labels[0], labels[1])
+  assert.ok(labels.every(label => label.includes('2026-12-15') && label.includes('10:00:00') && !label.includes('secret')))
+  assert.equal(licenseRecordLabel(rows[0], [...rows].reverse()), labels[0])
+  assert.equal(licenseRecordLabel({ ...rows[0], name: 'Unique' }, rows), 'Unique')
+})

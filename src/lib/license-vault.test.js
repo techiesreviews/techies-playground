@@ -248,6 +248,8 @@ function fakeVaultDatabase(stored, { beforeTransaction = () => {} } = {}) {
         objectStore() { return {
           get(id) { return settle({ result: stored.get(id) }) },
           put(record) { writes.push(record); return settle({}) },
+          getAll() { return settle({ result: [...stored.values()].filter((record) => record.id !== 'vault') }) },
+          delete(id) { writes.push({ deleteId: id }); return settle({}) },
         } },
       }
       function settle(operation) {
@@ -258,7 +260,7 @@ function fakeVaultDatabase(stored, { beforeTransaction = () => {} } = {}) {
           pending -= 1
           if (pending === 0 && !aborted) queueMicrotask(() => {
             if (aborted || pending) return
-            for (const record of writes) stored.set(record.id, record)
+            for (const record of writes) { if (record.deleteId) stored.delete(record.deleteId); else stored.set(record.id, record) }
             transaction.oncomplete?.()
           })
         })
@@ -313,4 +315,38 @@ test('a vault reset and recreated between the key check and the write saves noth
   } finally {
     globalThis.indexedDB = originalIndexedDB
   }
+})
+
+test('replacement targets one named key and preserves every other record', async () => {
+  const { addLicense } = await import('./license-vault.js')
+  const original = globalThis.indexedDB
+  const key = await deriveLicenseVaultKey('synthetic master password', new Uint8Array(16), 1000)
+  const stored = new Map([['vault', await vaultMeta(key)]])
+  globalThis.indexedDB = fakeVaultDatabase(stored)
+  try {
+    const first = await addLicense(key, { name: 'Theme A', pluginId: 'theme:same', licenseKey: 'synthetic-a' })
+    const second = await addLicense(key, { name: 'Theme B', pluginId: 'theme:same', licenseKey: 'synthetic-b' })
+    const plugin = await addLicense(key, { name: 'Plugin', pluginId: 'plugin:same', licenseKey: 'synthetic-plugin' })
+    const legacy = await addLicense(key, { name: 'Legacy', pluginId: 'same', licenseKey: 'synthetic-legacy' })
+    const target = { ...stored.get(first) }
+    const replacement = await addLicense(key, { name: 'Theme A', pluginId: 'theme:same', licenseKey: 'synthetic-new', replaceRecord: target })
+    assert.deepEqual([...stored.keys()].sort(), ['vault', second, plugin, legacy, replacement].sort())
+    await assert.rejects(addLicense(key, { name: 'Theme A', pluginId: 'theme:same', licenseKey: 'synthetic-stale', replaceRecord: target }), { name: 'LicenseChangedError' })
+    await assert.rejects(addLicense(key, { name: 'Wrong package', pluginId: 'theme:other', licenseKey: 'synthetic-wrong', replaceRecord: stored.get(second) }), { name: 'LicenseChangedError' })
+    assert.equal(stored.has(second), true)
+  } finally { globalThis.indexedDB = original }
+})
+
+test('stale row Add rejects without overwriting another tab and ordinary Add never deletes', async () => {
+  const { addLicense } = await import('./license-vault.js')
+  const original = globalThis.indexedDB
+  const key = await deriveLicenseVaultKey('synthetic master password', new Uint8Array(16), 1000)
+  const stored = new Map([['vault', await vaultMeta(key)]])
+  globalThis.indexedDB = fakeVaultDatabase(stored)
+  try {
+    const first = await addLicense(key, { name: 'First tab', pluginId: 'theme:same', licenseKey: 'synthetic-first', expectedPackageRecordIds: [] })
+    await assert.rejects(addLicense(key, { name: 'Stale tab', pluginId: 'theme:same', licenseKey: 'synthetic-stale', expectedPackageRecordIds: [] }), { name: 'LicenseChangedError' })
+    const second = await addLicense(key, { name: 'Named second', pluginId: 'theme:same', licenseKey: 'synthetic-second' })
+    assert.deepEqual([...stored.keys()].sort(), ['vault', first, second].sort())
+  } finally { globalThis.indexedDB = original }
 })

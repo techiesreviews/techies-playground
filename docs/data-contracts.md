@@ -256,3 +256,15 @@ The stronger local-helper concept and its additional constraints are documented 
 ### Launcher-owned tester editions
 
 The WordPress option `techies_launcher_testers` stores an array of built-in tester package IDs that the launcher selected and confirmed active. Directory installs record ownership in the Blueprint; uploaded tester installs refresh it after activation. A later launch deactivates competing editions of selected testers and previously owned editions removed from the setup. Testers with no recorded ownership are preserved when absent from the setup. Older sites without this option are not assigned ownership by inference. This is site-local WordPress data and contains no licence keys.
+
+
+## TOOLS-623: uploaded theme license keys
+
+Theme keys retain the existing `pluginId` metadata field with value `theme:<local id>`; plugin keys use `plugin:<local id>`. AES-GCM additional data, database version and legacy records keep their existing format. Add never deletes existing records. Theme-row saves supply the expected package record IDs; a stale list rejects the write. Replacement supplies a chosen record ID and its name, package and creation time, verifies those fields inside the guarded transaction, and removes only that record. Other named keys, plugin identities and legacy records remain intact. Plaintext stays in the password field or explicit copy operation, outside recipes, URLs, history and Blueprints. The launcher never writes theme keys to WordPress; manual vendor activation may persist credentials inside the site, so users must remove vendor credentials before sharing snapshots.
+
+
+### TOOLS-623 follow-up
+
+The replacement chooser renders saved names only while the vault session is unlocked. Multiple entries require unlocking before choosing a replacement. Duplicate names use the same saved timestamp and stable entry number in the chooser and license manager, without key material. The manager measures its rendered width, wraps deletion confirmation text and preserves outside-click focus. Escape and explicit Close restore the trigger. Regression checks inspect the actual snapshot Blob and ZIP entries using the pinned PHP runtime and test pointer access at narrow and desktop widths with CSS anchors disabled.
+
+TOOLS-623 session lifecycle: an open replacement follows the shared unlock, validates its captured record membership before showing names, and closes on any Lock or Reset notification, including an already locked vault. Late metadata reads cannot restore choices. Duplicate labels put the stable entry number first, including the closed chooser at 320px. See `src/theme-license-lifecycle.test.js` and the 15 December R3 change record.

@@ -79,10 +79,11 @@ function vaultChangedError() {
 
 // Writes the license only if the meta record is still the one whose verifier the key opened,
 // in one transaction, so a reset and recreation after that check cannot slip in before the write.
-function putLicenseIfVaultUnchanged(checkedMeta, record) {
+function putLicenseIfVaultUnchanged(checkedMeta, record, { replaceRecord, expectedPackageRecordIds }) {
   return openDatabase().then((database) => new Promise((resolve, reject) => {
     const transaction = database.transaction([META_STORE, LICENSE_STORE], 'readwrite')
     let changed = false
+    let licenseChanged = false
     const read = transaction.objectStore(META_STORE).get(META_ID)
     read.onsuccess = () => {
       const meta = read.result
@@ -92,7 +93,24 @@ function putLicenseIfVaultUnchanged(checkedMeta, record) {
         transaction.abort()
         return
       }
-      transaction.objectStore(LICENSE_STORE).put(record)
+      const licenses = transaction.objectStore(LICENSE_STORE)
+      const existing = licenses.getAll()
+      existing.onsuccess = () => {
+        const records = existing.result
+        const target = replaceRecord && records.find((previous) => previous.id === replaceRecord.id)
+        const sameTarget = target && target.pluginId === record.pluginId
+          && ['pluginId', 'name', 'createdAt'].every((field) => target[field] === replaceRecord[field])
+        const actualIds = records.filter((previous) => previous.pluginId === record.pluginId).map((previous) => previous.id).sort()
+        const expectedIds = expectedPackageRecordIds?.slice().sort()
+        if ((replaceRecord && !sameTarget)
+          || (expectedIds && (actualIds.length !== expectedIds.length || actualIds.some((id, index) => id !== expectedIds[index])))) {
+          licenseChanged = true
+          transaction.abort()
+          return
+        }
+        if (replaceRecord) licenses.delete(replaceRecord.id)
+        licenses.put(record)
+      }
     }
     transaction.oncomplete = () => {
       database.close()
@@ -100,7 +118,7 @@ function putLicenseIfVaultUnchanged(checkedMeta, record) {
     }
     transaction.onabort = () => {
       database.close()
-      reject(changed ? vaultChangedError() : transaction.error || new Error('The license vault transaction was aborted.'))
+      reject(changed ? vaultChangedError() : licenseChanged ? Object.assign(new Error('Saved keys changed. Close this form and choose the key again.'), { name: 'LicenseChangedError' }) : transaction.error || new Error('The license vault transaction was aborted.'))
     }
   }))
 }
@@ -192,7 +210,7 @@ export async function listLicenseMetadata() {
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt))
 }
 
-export async function addLicense(key, { name, pluginId, licenseKey }) {
+export async function addLicense(key, { name, pluginId, licenseKey, replaceRecord, expectedPackageRecordIds }) {
   const normalizedName = typeof name === 'string' ? name.trim() : ''
   const normalizedPluginId = typeof pluginId === 'string' ? pluginId.trim() : ''
   if (!normalizedName) throw new Error('Give the license a name.')
@@ -217,7 +235,7 @@ export async function addLicense(key, { name, pluginId, licenseKey }) {
     ...metadata,
     ...encrypted,
     createdAt: new Date().toISOString(),
-  })
+  }, { replaceRecord, expectedPackageRecordIds })
   return id
 }
 

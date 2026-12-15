@@ -83,7 +83,7 @@ When the browser's saved license metadata list cannot be read, keep the previous
 
 #### Saved recipes
 
-Each row shows name, plugin/theme count, WordPress/PHP versions, missing local ZIP count and, when the recipe has uploaded plugins, **keys ready** or **N keys missing** (uploaded plugins without a saved license). A teal **Start** button at the end of the row (below the text when the row is too narrow) loads the recipe and launches it with its WordPress/PHP versions and plugins; it is disabled while a launch runs or a local ZIP is missing. Selecting loads the recipe. Edit loads it and changes the save action to Update recipe. Updating a renamed record removes the old ID so no stale duplicate remains. Removal deletes only the recipe record, not packages or persisted WordPress data. Saves, imports, rename-updates and removals reconcile the latest stored library; other open tabs refresh their lists after storage changes. A delayed operation leaves another recipe's current selection and editing mode intact. Removing the current recipe clears its saved identity while preserving its draft fields.
+Each row shows name, plugin/theme count, WordPress/PHP versions, missing local ZIP count and, when the recipe has uploaded plugins or an uploaded theme, **keys ready** or **N keys missing** (selected uploaded packages without a saved license). A teal **Start** button at the end of the row (below the text when the row is too narrow) loads the recipe and launches it with its WordPress/PHP versions and plugins; it is disabled while a launch runs or a local ZIP is missing. Selecting loads the recipe. Edit loads it and changes the save action to Update recipe. Updating a renamed record removes the old ID so no stale duplicate remains. Removal deletes only the recipe record, not packages or persisted WordPress data. Saves, imports, rename-updates and removals reconcile the latest stored library; other open tabs refresh their lists after storage changes. A delayed operation leaves another recipe's current selection and editing mode intact. Removing the current recipe clears its saved identity while preserving its draft fields.
 
 Importing a recipe starts its own edit session before storage is awaited; saving the imported draft never replaces the recipe edited before the import. If a name changes while a rename save is pending, the current edit follows the ID that save writes. The next save replaces that ID, including when both saves were queued before the first finished. Completion from a different session leaves the current edit alone.
 
@@ -143,7 +143,7 @@ Import validates JSON, loads it, and saves it to the library. Missing local pack
 
 ## 4. Launch summary
 
-The desktop summary is sticky and shows recipe name, WordPress/PHP, package counts and selected plugin names, **Licenses** (`N of M keys saved`, only when uploaded plugins are selected), **Checks** (names joined with +, or None), storage mode, and networking state. Local plugin names come from the vault; directory names come from session metadata, with IDs or public slugs as fallbacks. Long names wrap within the summary. It repeats the launch action and three product assurances: browser-local execution, secret-free recipes, and the official Playground runtime.
+The desktop summary is sticky and shows recipe name, WordPress/PHP, package counts and selected plugin names, **Licenses** (`N of M keys saved`, only when uploaded plugins or an uploaded theme are selected), **Checks** (names joined with +, or None), storage mode, and networking state. Local plugin names come from the vault; directory names come from session metadata, with IDs or public slugs as fallbacks. Long names wrap within the summary. It repeats the launch action and three product assurances: browser-local execution, secret-free recipes, and the official Playground runtime.
 
 During launch it shows four ordered stages:
 
@@ -269,3 +269,21 @@ A rebuild is not equivalent until it passes the automated contracts and manually
 ## Recipe URL security (0.7.1)
 
 Recipe URLs reject userinfo and recognized credential/signature query or fragment parameter names, including encoded/case-varied aliases. Public HTTPS URLs, benign query parameters and loopback HTTP remain supported. Landing paths reject external authorities, backslashes and control characters. Invalid form input remains in memory; draft autosave removes the stored draft until validation succeeds. Previously stored invalid drafts and individual invalid library/history records are discarded on load; unreadable whole lists are kept and flagged. Arbitrary credentials embedded in otherwise ordinary text or URL paths cannot be recognized reliably; users must supply public, credential-free sources.
+
+
+## TOOLS-623: uploaded theme license keys
+
+Uploaded theme rows offer key-plus **Add key**. Saving changes it to **Replace key**; replacement changes only the chosen saved key for that exact theme. When multiple named keys exist, choose one explicitly. Other named keys, plugins, themes and legacy records remain intact. Stale Add and Replace attempts stop without changing saved keys. The row action **Copy key in Licenses; enter it in WordPress** opens the existing vault manager, where theme names show `(Theme)`, copy requires an unlocked session, and Delete asks for confirmation. Every theme selection route, including uploads and recipe imports, closes the inline form. Narrow mouse layouts wrap controls. Copy and Delete names and confirmation include the package kind. Saved-key totals include the selected uploaded theme only. Theme activation is manual in the vendor's WordPress screen; no automatic theme activation is claimed. [Try the synthetic demo](demo-theme-licenses.md).
+
+
+### TOOLS-623 follow-up
+
+The replacement chooser renders saved names only while the vault session is unlocked. Multiple entries require unlocking before choosing a replacement. Duplicate names use the same saved timestamp and stable entry number in the chooser and license manager, without key material. The manager measures its rendered width, wraps deletion confirmation text and preserves outside-click focus. Escape and explicit Close restore the trigger. Regression checks inspect the actual snapshot Blob and ZIP entries using the pinned PHP runtime and test pointer access at narrow and desktop widths with CSS anchors disabled.
+
+TOOLS-623 session lifecycle: an open replacement follows the shared unlock, validates its captured record membership before showing names, and closes on any Lock or Reset notification, including an already locked vault. Late metadata reads cannot restore choices. Duplicate labels put the stable entry number first, including the closed chooser at 320px. See `src/theme-license-lifecycle.test.js` and the 15 December R3 change record.
+
+When another tab changes a theme's saved keys, keep the rejected save warning visible until the user closes the form. Focus the key input when verification finishes. A successful shared unlock clears the inline password error.
+
+When an inline save unlocks the vault, let the write finish before checking whether the form still matches the saved keys. A rejected write must keep its warning visible. If Licenses is open, the inline form must leave focus in that dialog.
+
+Keep a failed write visible even when browser storage cannot be read. Clear the unsaved key and offer Cancel. When a stale form closes, check whether Licenses is open at the moment of restoring focus. Leave focus in Licenses if it is open.

@@ -212,3 +212,15 @@ Recipe autosave uses validated serialization; invalid form input removes the sto
 ## Page-wide package drops
 
 App registers capture-phase window drag listeners with cleanup and a nested-entry counter. File drags show a fixed upload overlay above launcher dialogs and the runtime frame; text/link drags retain native behavior. Drop copies FileList immediately and queues sequential imports. Each file is independently classified and persisted, then both libraries refresh. Detection inspects root or single-folder PHP/style.css headers, ignores metadata/hidden paths, limits candidate header files to 2 MiB, and rejects unknown or mixed-type archives. ZIP contents stay local; zip.js workers are disabled. A drag that begins directly inside the cross-origin WordPress iframe cannot be observed by the launcher until it crosses the parent page; once visible, the overlay covers that frame.
+
+
+## TOOLS-623: uploaded theme license keys
+
+ThemeRow reuses AddKeyForm with `kind="theme"` and separate inline-form state. Selection closes the form. AddKeyForm captures the opening metadata and passes a namespaced identity, expected record IDs and an explicit replacement record to the encrypted vault. The transaction verifies the current vault and expected records, checks the chosen record ID, package, name and creation time, then replaces only that record atomically. Add never removes another record. Multiple named keys require an explicit choice, and stale saves fail without changing data. All recipe theme changes, including uploads and imports, close the form. The manager measures its visible trigger, clamps its fixed position to the viewport, and restores trigger focus on close. Licenses handles manual copy/delete. The plugin-only automatic activation pipeline never receives theme keys. See [change evidence](changes/2026-12-15-theme-license-keys.md).
+
+
+### TOOLS-623 follow-up
+
+The replacement chooser renders saved names only while the vault session is unlocked. Multiple entries require unlocking before choosing a replacement. Duplicate names use the same saved timestamp and stable entry number in the chooser and license manager, without key material. The manager measures its rendered width, wraps deletion confirmation text and preserves outside-click focus. Escape and explicit Close restore the trigger. Regression checks inspect the actual snapshot Blob and ZIP entries using the pinned PHP runtime and test pointer access at narrow and desktop widths with CSS anchors disabled.
+
+TOOLS-623 session lifecycle: an open replacement follows the shared unlock, validates its captured record membership before showing names, and closes on any Lock or Reset notification, including an already locked vault. Late metadata reads cannot restore choices. Duplicate labels put the stable entry number first, including the closed chooser at 320px. See `src/theme-license-lifecycle.test.js` and the 15 December R3 change record.
