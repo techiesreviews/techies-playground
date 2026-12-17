@@ -141,6 +141,7 @@ import {
   watchCheckPages,
 } from './lib/checks'
 import { runPluginUpdates, updatesAnnouncement } from './lib/plugin-updates'
+import { readMarkerLine } from './lib/output-marker'
 import { UpdatesControl } from './UpdatesControl'
 import { UploadControl } from './UploadControl'
 import { ChecksButton, ChecksPanel } from './ChecksPanel'
@@ -3187,10 +3188,7 @@ echo 'PLAYGROUND_WORDPRESS_VERSION:' . $wp_version;
       })
       if (launchId !== launchIdRef.current) return
       const wordpressVersionMarker = 'PLAYGROUND_WORDPRESS_VERSION:'
-      const wordpressVersionMarkerIndex = wordpressVersionResponse.text.lastIndexOf(wordpressVersionMarker)
-      const launchedWordPressVersion = wordpressVersionMarkerIndex >= 0
-        ? wordpressVersionResponse.text.slice(wordpressVersionMarkerIndex + wordpressVersionMarker.length).split(/\r?\n/, 1)[0].trim()
-        : ''
+      const launchedWordPressVersion = (readMarkerLine(wordpressVersionResponse.text, wordpressVersionMarker) ?? '').trim()
       if (!launchedWordPressVersion) throw new Error('The launched WordPress version could not be verified.')
       if (expectedLatestWordPressVersion && launchedWordPressVersion !== expectedLatestWordPressVersion) {
         throw new Error(`Playground started WordPress ${launchedWordPressVersion}, but the latest stable release is ${expectedLatestWordPressVersion}.`)
@@ -3258,10 +3256,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
         })
         if (launchId !== launchIdRef.current) return
         const activeThemeMarker = 'PLAYGROUND_ACTIVE_THEME:'
-        const activeThemeMarkerIndex = activeThemeResponse.text.lastIndexOf(activeThemeMarker)
-        const activeThemeId = activeThemeMarkerIndex >= 0
-          ? activeThemeResponse.text.slice(activeThemeMarkerIndex + activeThemeMarker.length).trim()
-          : ''
+        const activeThemeId = (readMarkerLine(activeThemeResponse.text, activeThemeMarker) ?? '').trim()
         if (activeThemeId !== launchedRecipe.theme) throw new Error(`${installedTheme.label} was installed but could not be activated.`)
       } else {
         setStatus({ running: true, step: 2, message: 'Selected packages are installed.' })

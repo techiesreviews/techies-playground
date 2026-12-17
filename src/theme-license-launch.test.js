@@ -9,6 +9,7 @@ import { loadPHPRuntime, PHP } from '@php-wasm/universal'
 import { zipWpContent } from '@wp-playground/blueprints'
 import { BlobReader, ZipReader, TextWriter } from '@zip.js/zip.js'
 import { packagesWithSavedKeys, fillSavedLicenseKeys } from './lib/license-fill.js'
+import { readMarkerLine } from './lib/output-marker.js'
 
 const source = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
 
@@ -35,6 +36,7 @@ test('actual launch sends only identical-slug plugin credentials and keeps histo
   const noop = () => {}
   const context = {
     recipe, plugins: [packageEntry], themes: [packageEntry], licenseStorageRef: { current: { records: [{ pluginId: 'plugin:same' }, { pluginId: 'theme:same' }] } },
+    readMarkerLine,
     keysBlockLaunch: () => false, validateRecipe, resolveCheckPlugins: (value) => value, externalSetupMessage: () => '',
     launchIdRef: { current: 0 }, launchAbortRef: { current: null }, AbortController,
     setError: (message) => { error = message },
