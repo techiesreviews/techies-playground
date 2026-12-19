@@ -163,6 +163,16 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.14.11',
+    date: 'December 19, 2026',
+    title: 'WordPress Playground 3.1.71',
+    summary: 'Playground runs on its newest release.',
+    changes: [
+      'Playground is updated to 3.1.71.',
+      'The update was prepared automatically from the official Playground release.',
+    ],
+  },
+  {
     version: '0.14.10',
     date: 'December 15, 2026',
     title: 'Keep storage errors visible',
