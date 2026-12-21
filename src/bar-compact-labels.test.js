@@ -179,7 +179,7 @@ test('at 320 px with 200% text the launcher has no 20 rem body minimum or unwrap
   assert.match(nameSave, /<div className="grid grid-cols-1 gap-2">/)
   assert.match(nameSave, /id="recipe-name"[\s\S]*?className="[^"]*\bmin-w-0\b[^"]*\bw-full\b/)
 
-  const selectFn = app.slice(app.indexOf('function Select('), app.indexOf('function TextField('))
+  const selectFn = readFileSync(new URL('./Select.jsx', import.meta.url), 'utf8')
   assert.match(selectFn, /grid min-w-0 grid-cols-1/)
   assert.match(selectFn, /grid-cols-\[minmax\(0,1fr\)_--spacing\(8\)\]/)
   assert.match(selectFn, /<select[\s\S]*?\bmin-w-0 w-full\b/)
