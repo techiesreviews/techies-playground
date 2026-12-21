@@ -8,7 +8,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { licenseRecordLabel } from './lib/license-list.js'
 
 const source = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
-const form = source.slice(source.indexOf('function AddKeyForm('), source.indexOf('function KeyPlusIcon('))
+const licensePanel = readFileSync(new URL('./LicensePanel.jsx', import.meta.url), 'utf8')
+const form = licensePanel.slice(licensePanel.indexOf('function AddKeyForm('), licensePanel.indexOf('export function KeyPlusIcon('))
 const compiled = transformSync(`${form}\nglobalThis.Form = AddKeyForm`, { loader: 'jsx' }).code
 const rows = ['a', 'b'].map(id => ({ id, name: 'Private name', pluginId: 'theme:same', createdAt: '2026-12-15' }))
 function mount(readMetadata, initial = rows) {
