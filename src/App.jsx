@@ -146,6 +146,17 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.15.0',
+    date: 'December 24, 2026',
+    title: 'Check accessibility and security',
+    summary: 'The Checks panel now also looks for accessibility and security problems on the page you have open.',
+    changes: [
+      'Accessibility finds missing labels, names, text alternatives and page language, blocked zooming and skipped headings.',
+      'Security finds unencrypted code and forms, secret keys in the page, scripts from other sites and admin forms without a nonce.',
+      'Each problem says where it is and how to fix it.',
+    ],
+  },
+  {
     version: '0.14.10',
     date: 'December 15, 2026',
     title: 'Keep storage errors visible',

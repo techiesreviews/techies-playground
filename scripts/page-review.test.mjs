@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import test from 'node:test'
+import { chromium } from 'playwright'
+
+// The page review needs a real HTML parser, so it runs in Chromium. The deploy workflow has no browser and
+// skips these; `npx playwright install chromium-headless-shell` turns them on for a local or landing run.
+const source = readFileSync(new URL('../src/lib/page-review.js', import.meta.url), 'utf8')
+let browser
+let page
+try {
+  browser = await chromium.launch()
+  page = await browser.newPage()
+  await page.addScriptTag({ type: 'module', content: `${source}\nwindow.reviewPage = reviewPage` })
+  await page.waitForFunction(() => window.reviewPage)
+} catch (error) {
+  if (existsSync(chromium.executablePath())) throw error
+}
+test.after(() => browser?.close())
+const check = (name, run) => test(name, { skip: browser ? false : 'Chromium is not installed here' }, run)
+
+const HOME = 'https://site.example/scope:one/'
+const html = (body, { head = '<title>Page</title>', lang = ' lang="en"' } = {}) => `<!doctype html><html${lang}><head>${head}</head><body>${body}</body></html>`
+const review = (text, options = {}) => page.evaluate(([text, options]) => window.reviewPage(text, options), [text, { home: HOME, admin: false, ...options }])
+const kinds = (issues) => issues.map((issue) => [issue.status, issue.kind, issue.total])
+
+const GOOD = `<h1>Shop</h1><h2>Tea</h2>
+  <img src="a.png" alt="Green tea"><img src="line.png" alt=""><img src="b.png" role="presentation">
+  <label for="mail">Email</label><input id="mail"><label>Name <input></label><input aria-label="Search"><input type="hidden" name="x">
+  <span id="t">Total</span><input aria-labelledby="t"><input type="submit">
+  <button>Buy</button><button aria-label="Close"><svg></svg></button><button data-wp-bind--aria-label="state.ariaLabel"><svg></svg></button><button><img src="c.png" alt="Menu"></button>
+  <a href="/tea">Tea</a><a href="/"><img src="logo.png" alt="Home"></a><a name="anchor"></a>
+  <form action="/search"><input title="Search"></form><script src="/wp-includes/a.js"></script>`
+
+check('a page without problems gives none', async () => {
+  assert.deepEqual(await review(html(GOOD)), { accessibility: [], security: [] })
+})
+
+check('names each kind of accessibility problem with how often it is there', async () => {
+  const { accessibility } = await review(html(`<h2>Tea</h2><h4>Green</h4>
+    <img src="https://cdn.example/x/tea.png?license_key=SECRET"><input id="mail" placeholder="Email" value="SECRET"><select name="size"></select>
+    <button class="burger"><svg></svg></button><div role="button"></div><a href="/cart?key=SECRET"><i aria-hidden="true">x</i></a>`,
+  { head: '<meta name="viewport" content="width=device-width, maximum-scale=1">', lang: '' }))
+  assert.deepEqual(kinds(accessibility), [
+    ['fail', 'Page has no language', 1], ['fail', 'Page has no title', 1], ['fail', 'Picture without a text alternative', 1],
+    ['fail', 'Field without a label', 2], ['fail', 'Button without a name', 2], ['fail', 'Link without a name', 1],
+    ['fail', 'Zooming is blocked', 1], ['warn', 'Page has no main heading', 1], ['warn', 'Heading level skipped', 1],
+  ])
+  assert.equal(accessibility[2].message, '<img tea.png>')
+  assert.equal(accessibility[3].message, '<input id="mail">\n<select name="size">')
+  assert.equal(accessibility[5].message, '<a to cart>')
+  assert.equal(accessibility.at(-1).message, '<h4> after <h2>')
+  assert.doesNotMatch(JSON.stringify(accessibility), /SECRET/, 'values and address queries can hold a key')
+})
+
+check('skips what nobody sees and the developer tools, and lists three examples at most', async () => {
+  const { accessibility } = await review(html(`<h1>A</h1>
+    <div hidden><img src="a"></div><div style="color:red; display:none"><input></div><div aria-hidden="true"><button></button></div>
+    <template><img src="a"></template><noscript><img src="a"></noscript><div id="wpadminbar"><a href="/"></a></div><div id="query-monitor-main"><input></div>
+    ${[1, 2, 3, 4, 5].map((n) => `<input id="f${n}">`).join('')}`))
+  assert.deepEqual(kinds(accessibility), [['fail', 'Field without a label', 5]])
+  assert.equal(accessibility[0].message, '<input id="f1">\n<input id="f2">\n<input id="f3">\nand 2 more')
+})
+
+check('an admin page needs no h1', async () => {
+  assert.deepEqual((await review(html('<h2>Settings</h2>'), { admin: true })).accessibility, [])
+})
+
+check('names each kind of security problem, by site and never with the address', async () => {
+  const { security } = await review(html(`<script src="http://old.example/a.js?key=SECRET"></script><iframe src="http://frame.example/"></iframe>
+    <form action="http://forms.example/send?key=SECRET"></form><img src="http://img.example/a.png">
+    <script src="https://cdn.example/a.js"></script><script src="//cdn.example/b.js"></script><script src="https://safe.example/c.js" integrity="sha384-x"></script>
+    <p>sk_live_${'a1'.repeat(12)}</p>`))
+  assert.deepEqual(kinds(security), [
+    ['fail', 'Code loaded without encryption', 2], ['fail', 'Form sent without encryption', 1], ['fail', 'Secret key in the page', 1],
+    ['warn', 'Scripts from other sites', 2], ['warn', 'Pictures loaded without encryption', 1],
+  ])
+  assert.equal(security[0].message, '<script> from old.example\n<iframe> from frame.example')
+  assert.equal(security[2].message, 'Stripe secret key')
+  assert.equal(security[3].message, 'cdn.example')
+  assert.doesNotMatch(JSON.stringify(security), /SECRET|a1a1/)
+})
+
+check('in the admin, a form that changes something needs a nonce', async () => {
+  const forms = `<form method="post" id="open"><input name="a"></form><form method="post"><input type="hidden" name="_wpnonce"></form>
+    <form method="post"><input type="hidden" name="my_plugin_nonce"></form><form><input name="s"></form>`
+  assert.deepEqual((await review(html(forms), { admin: true })).security.map((issue) => [issue.status, issue.kind, issue.message]), [
+    ['warn', 'Form may accept forged requests', '<form id="open">'],
+  ])
+  assert.deepEqual((await review(html(forms))).security, [], 'a visitor’s form has no signed-in rights to misuse')
+})
+
+check('parsing runs no script and loads nothing', async () => {
+  const asked = []
+  const listen = (request) => asked.push(request.url())
+  page.on('request', listen)
+  await review(html('<h1>A</h1><img src="https://img.example/a.png" onerror="window.ran = 1"><script>window.ran = 1</script>'))
+  page.off('request', listen)
+  assert.equal(await page.evaluate(() => window.ran), undefined)
+  assert.deepEqual(asked, [])
+})
