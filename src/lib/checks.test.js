@@ -80,7 +80,8 @@ test('reads the numbers the measure plugin appends to the page', async () => {
   const page = `<html>…</html>\n<!-- ${MEASURE_MARKER}${encode({ ...MEASURED, title: 'Plugins ‹ Café' })} -->`
   assert.deepEqual(parseMeasurement(page), { ...MEASURED, title: 'Plugins ‹ Café' })
   // Odd fields read as zero or empty, never as text that could break the panel.
-  const odd = parseMeasurement(`<!-- ${MEASURE_MARKER}${encode({ time: 'x', errors: [null, { line: '4' }], http: 'no', plugins: [{ name: 3 }], source: '<b>', qmVersion: 4, repeated: [{ count: '2', caller: 7 }, 'x'] })} -->`)
+  const odd = parseMeasurement(`<!-- ${MEASURE_MARKER}${encode({ time: 'x', errors: [null, { line: '4' }], http: 'no', plugins: [{ name: 3 }], source: '<b>', qmVersion: 4, repeated: [{ count: '2', caller: 7 }, 'x'], home: 5, admin: 'true' })} -->`)
+  assert.deepEqual([odd.home, odd.admin], ['', false])
   assert.equal(odd.time, 0)
   assert.deepEqual(odd.errors, [{ kind: 'error', message: '', file: '', line: 0 }])
   assert.deepEqual(odd.http, [])
@@ -104,6 +105,16 @@ test('measures with one request to the current page', async () => {
   assert.deepEqual(measured.review, { accessibility: [], security: [] })
   assert.deepEqual(reviewed, [[true, { home: 'https://site.example/', admin: true }]], 'the same answer is read for accessibility and security')
   assert.deepEqual(calls, [{ url: '/wp-admin/?techies-measure=1', method: 'GET' }])
+  // A page the review cannot read keeps its numbers, and says so in both rows.
+  const log = console.error
+  console.error = () => {} // the failure below is on purpose
+  try {
+    const unread = await measurePage(client, '/wp-admin/', { review: () => { throw new Error('odd page') } })
+    assert.equal(unread.queries, 36)
+    assert.deepEqual([unread.review.accessibility, unread.review.security].map(([issue]) => [issue.status, issue.kind]), Array(2).fill(['warn', 'Page could not be read']))
+  } finally {
+    console.error = log
+  }
 })
 
 test('checks start by themselves only when every needed license is active', async () => {
@@ -207,8 +218,8 @@ test('the "i" lists good, medium and bad for every check, from the same limits t
     ['php-errors', 'PHP errors', 'none', 'notices, deprecations', 'errors, warnings'],
     ['outside-calls', 'Calls to other sites', 'none failed', 'any failed', ''],
     ['slowest-plugin', 'Slowest plugin', 'up to 0.5 s', 'over 0.5 s', ''],
-    ['accessibility', 'Accessibility', 'none', 'headings', 'missing labels'],
-    ['security', 'Security', 'none', 'possible risk', 'clear risk'],
+    ['accessibility', 'Accessibility', 'none', 'no h1, skipped level', 'no name, label, alt, language or title; zoom blocked'],
+    ['security', 'Security', 'none', 'outside scripts, http pictures, form without nonce', 'http code or forms, secret key'],
   ])
   assert.equal(LIMIT_ROWS.find((row) => row.id === 'memory').note, 'share of the site’s limit')
   assert.equal(LIMIT_ROWS.find((row) => row.id === 'slow-queries').note, 'longer than 0.05 s')

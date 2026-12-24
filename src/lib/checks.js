@@ -490,10 +490,18 @@ export function parseMeasurement(responseText) {
 }
 
 // The page's numbers, and what its own HTML shows (see page-review.js).
+const UNREAD = [{ status: 'warn', kind: 'Page could not be read', total: 1, message: 'Its code gave an error.', fix: 'Look at this page by hand.' }]
+
 export async function measurePage(client, currentPath, { review = reviewPage } = {}) {
   const response = await client.request({ url: measurePath(currentPath), method: 'GET' })
   const measurement = parseMeasurement(response.text)
-  return { ...measurement, review: review(response.text, { home: measurement.home, admin: measurement.admin }) }
+  let found = { accessibility: UNREAD, security: UNREAD }
+  try {
+    found = review(response.text, { home: measurement.home, admin: measurement.admin })
+  } catch (error) {
+    console.error('The page review failed; the numbers are still shown.', error)
+  }
+  return { ...measurement, review: found }
 }
 
 // Checks start by themselves only once every license the setup needs (each launched plugin
@@ -530,8 +538,8 @@ export const LIMIT_ROWS = Object.freeze([
   { id: 'php-errors', tool: 'query-monitor', name: 'PHP errors', good: 'none', medium: 'notices, deprecations', bad: 'errors, warnings' },
   { id: 'outside-calls', tool: 'query-monitor', name: 'Calls to other sites', good: 'none failed', medium: 'any failed', bad: '' },
   { id: 'slowest-plugin', tool: 'code-profiler', name: 'Slowest plugin', good: `up to ${CHECK_LIMITS.pluginLoadWarnSeconds} s`, medium: `over ${CHECK_LIMITS.pluginLoadWarnSeconds} s`, bad: '' },
-  { id: 'accessibility', tool: 'playground', name: 'Accessibility', note: 'problems in the page’s code', good: 'none', medium: 'headings', bad: 'missing labels' },
-  { id: 'security', tool: 'playground', name: 'Security', note: 'problems in the page’s code', good: 'none', medium: 'possible risk', bad: 'clear risk' },
+  { id: 'accessibility', tool: 'playground', name: 'Accessibility', note: 'problems in the page’s code', good: 'none', medium: 'no h1, skipped level', bad: 'no name, label, alt, language or title; zoom blocked' },
+  { id: 'security', tool: 'playground', name: 'Security', note: 'problems in the page’s code', good: 'none', medium: 'outside scripts, http pictures, form without nonce', bad: 'http code or forms, secret key' },
 ].map((row) => Object.freeze(row)))
 
 const STATUS_ORDER = { fail: 0, warn: 1, pass: 2 }
