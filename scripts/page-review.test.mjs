@@ -68,6 +68,11 @@ check('leaves out what a style or a WordPress class hides', async () => {
   assert.deepEqual(accessibility.map((issue) => [issue.kind, issue.message]), [['Field without a label', '<input class="hidden-fees">']])
 })
 
+check('an empty label for names no field', async () => {
+  const { accessibility } = await review(html('<h1>A</h1><label for="">Name</label><input><button></button>'))
+  assert.deepEqual(accessibility.map((issue) => issue.kind), ['Field without a label', 'Button without a name'])
+})
+
 check('a page with thousands of fields is read quickly', async () => {
   const fields = Array.from({ length: 5000 }, (_, n) => `<label for="f${n}">Field ${n}</label><input id="f${n}">`).join('')
   const took = await page.evaluate((text) => {
@@ -101,13 +106,16 @@ check('names each kind of security problem, by site and never with the address',
 check('the site’s own address over http counts when the site is on https', async () => {
   const code = html('<h1>A</h1><script src="http://site.example/a.js"></script>')
   assert.deepEqual(kinds((await review(code)).security), [['fail', 'Code loaded without encryption', 1]])
+  const more = html('<h1>A</h1><form method="post" action="http://site.example/x"></form><img alt="" src="http://site.example/a.png">')
+  assert.deepEqual(kinds((await review(more)).security), [['fail', 'Form sent without encryption', 1], ['warn', 'Pictures loaded without encryption', 1]])
   assert.deepEqual((await review(code, { home: 'http://site.example/' })).security, [], 'a site without https has no safer address to offer')
 })
 
 check('without the site’s address, no address is judged', async () => {
   const page = html('<h1>A</h1><script src="https://site.example/a.js"></script><script src="http://site.example/b.js"></script><form method="post" action="https://site.example/x"></form>')
-  assert.deepEqual((await review(page, { home: '' })).security, [])
-  assert.deepEqual((await review(page, { home: '', admin: true })).security, [])
+  for (const admin of [false, true]) {
+    assert.deepEqual(kinds((await review(page, { home: '', admin })).security), [['warn', 'Addresses not checked', 0]], 'and the row does not claim a clean page')
+  }
 })
 
 check('in the admin, a form that changes something needs a nonce', async () => {
@@ -116,6 +124,7 @@ check('in the admin, a form that changes something needs a nonce', async () => {
   assert.deepEqual((await review(html(forms), { admin: true })).security.map((issue) => [issue.status, issue.kind, issue.message]), [
     ['warn', 'Form may accept forged requests', '<form id="open">'],
   ])
+  assert.deepEqual((await review(html('<form method="post" action="https://pay.example/x"></form>'), { admin: true })).security, [], 'another site cannot use a WordPress nonce')
   assert.deepEqual((await review(html(forms))).security, [], 'a visitor’s form has no signed-in rights to misuse')
 })
 

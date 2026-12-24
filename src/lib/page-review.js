@@ -39,7 +39,7 @@ function hasName(element) {
 
 // The ids that a label with words points to. Read once: a page can have thousands of fields.
 function labelledIds(doc) {
-  return new Set([...doc.querySelectorAll('label[for]')].filter((label) => spokenText(label).trim()).map((label) => label.htmlFor))
+  return new Set([...doc.querySelectorAll('label[for]')].filter((label) => label.htmlFor && spokenText(label).trim()).map((label) => label.htmlFor))
 }
 
 function hasLabel(field, labelled) {
@@ -157,6 +157,7 @@ export function reviewSecurity(doc, { home = '', admin = false } = {}) {
   add('warn', 'Scripts from other sites', scripts, 'These sites can change what runs on this page. Keep only the ones you trust.', hosts(scripts, 'src'))
   const pictures = all('img[src]').filter((image) => open(address(image, 'src')))
   add('warn', 'Pictures loaded without encryption', pictures, 'Load them over https.', hosts(pictures, 'src'))
+  if (!site) found.push({ status: 'warn', kind: 'Addresses not checked', total: 0, message: 'The site did not give its own address.', fix: 'Run the checks again, or look at this page by hand.' })
   return found
 }
 
