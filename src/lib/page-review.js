@@ -45,10 +45,11 @@ function hasLabel(field) {
 // can hold a license key.
 function describe(element) {
   const tag = element.tagName.toLowerCase()
-  const parts = [element.id && `id="${element.id}"`, attribute(element, 'name') && `name="${attribute(element, 'name')}"`]
+  const id = attribute(element, 'id') // not element.id: in a form, a field named id takes its place
+  const parts = [id && `id="${id}"`, attribute(element, 'name') && `name="${attribute(element, 'name')}"`]
   const [firstClass] = attribute(element, 'class').split(/\s+/)
   if (!parts.some(Boolean) && firstClass) parts.push(`class="${firstClass}"`)
-  const lastPart = (address) => address.split(/[?#]/)[0].split('/').filter(Boolean).pop()
+  const lastPart = (address) => /^data:/i.test(address) ? 'inline picture' : address.split(/[?#]/)[0].split('/').filter(Boolean).pop()
   if (tag === 'img') parts.push(lastPart(attribute(element, 'src')))
   if (tag === 'a' && !parts.some(Boolean)) parts.push(`to ${lastPart(attribute(element, 'href')) || '/'}`)
   return `<${[tag, ...parts.filter(Boolean)].join(' ')}>`.slice(0, 120)
@@ -130,11 +131,15 @@ export function reviewSecurity(doc, { home = '', admin = false } = {}) {
   const forms = all('form[action]').filter((form) => open(address(form, 'action')))
   add('fail', 'Form sent without encryption', forms, 'Send the form to an https address.', hosts(forms, 'action'))
   if (!admin) {
-    const text = doc.documentElement.outerHTML
+    const visitors = doc.documentElement.cloneNode(true)
+    visitors.querySelectorAll(TOOLS).forEach((part) => part.remove())
+    const text = visitors.outerHTML
     const secrets = SECRETS.filter(([, pattern]) => pattern.test(text)).map(([name]) => name)
-    add('fail', 'Secret key in the page', secrets, 'Every visitor can read this key. Replace it and keep the new one on the server.', secrets)
+    add('fail', 'Secret key in the page', secrets, 'If visitors get this page, they can read this key. Then replace it and keep the new one on the server.', secrets)
   } else {
-    const unguarded = all('form').filter((form) => attribute(form, 'method').toLowerCase() === 'post' && !outside(address(form, 'action')) && ![...form.elements].some((field) => /nonce/i.test(field.name || '')))
+    // Asked from the field's side: a field named elements would take the place of form.elements.
+    const guarded = new Set([...doc.querySelectorAll('input[name*="nonce" i]')].map((field) => field.form))
+    const unguarded = all('form').filter((form) => attribute(form, 'method').toLowerCase() === 'post' && !outside(address(form, 'action')) && !guarded.has(form))
     add('warn', 'Form may accept forged requests', unguarded, 'It has no WordPress nonce field. Without one, another site can send this form in your name.')
   }
   const scripts = all('script[src]').filter((script) => outside(address(script, 'src')) && !open(address(script, 'src')) && !attribute(script, 'integrity'))

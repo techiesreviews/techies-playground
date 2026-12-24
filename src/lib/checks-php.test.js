@@ -222,6 +222,8 @@ test('the measure plugin reports counts and times, never a query or an address w
   // Without Query Monitor the numbers are the Playground's own.
   assert.equal(report.source, 'playground')
   assert.equal(report.title, 'Plugins page')
+  assert.deepEqual([report.home, report.admin], ['https://site.example/scope:one/', true])
+  assert.equal(parseMeasurement(await measure(true, { front: true })).admin, false)
   assert.equal(report.time, 0.5)
   assert.equal(report.memoryLimit, 268435456)
   assert.deepEqual([report.queries, report.slowQueries, report.duplicates], [3, 1, 1])

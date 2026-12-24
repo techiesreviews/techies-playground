@@ -90,6 +90,27 @@ check('in the admin, a form that changes something needs a nonce', async () => {
   assert.deepEqual((await review(html(forms))).security, [], 'a visitor’s form has no signed-in rights to misuse')
 })
 
+check('a key only the signed-in developer tools show is no finding', async () => {
+  const key = `sk_live_${'a1'.repeat(12)}`
+  assert.deepEqual((await review(html(`<div id="wpadminbar">${key}</div><div id="query-monitor-main">${key}</div>`))).security, [])
+})
+
+check('fields named like a form’s own properties do not hide the form', async () => {
+  const forms = '<form method="post"><input name="elements"><input name="id"></form><form method="post"><input name="elements"><input name="_wpnonce"></form><form method="post" id="far"></form><input name="far_nonce" form="far">'
+  assert.deepEqual((await review(html(forms), { admin: true })).security.map((issue) => [issue.total, issue.message]), [[1, '<form>']])
+})
+
+check('zooming counts as blocked only below twice the size', async () => {
+  const zoom = async (head) => (await review(html('<h1>A</h1>', { head: `<title>A</title>${head}` }))).accessibility.map((issue) => issue.kind)
+  assert.deepEqual(await zoom('<meta name="viewport" content="user-scalable=0">'), ['Zooming is blocked'])
+  assert.deepEqual(await zoom('<meta name="viewport" content="maximum-scale=2">'), [])
+  assert.deepEqual(await zoom(''), [])
+})
+
+check('a picture written into the page itself is named in words', async () => {
+  assert.equal((await review(html('<h1>A</h1><img src="data:image/png;base64,iVBORw0KGgo/AAAA">'))).accessibility[0].message, '<img inline picture>')
+})
+
 check('parsing runs no script and loads nothing', async () => {
   const asked = []
   const listen = (request) => asked.push(request.url())

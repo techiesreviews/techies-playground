@@ -308,7 +308,7 @@ function Found({ found }) {
                 <span className="sr-only">{STATUS_LABEL[entry.status]}:</span>
                 {entry.kind && <p className="text-[0.8125rem] font-semibold">{entry.kind}</p>}
                 <p className="font-mono text-xs/[1.125rem] whitespace-pre-line text-neutral-950 [overflow-wrap:anywhere]">{entry.message}</p>
-                {entry.where && <p className="text-xs/[1.125rem] text-neutral-500 [overflow-wrap:anywhere]">{entry.where}</p>}
+                {entry.where && <p className={`text-xs/[1.125rem] ${entry.kind ? 'text-neutral-700' : 'text-neutral-500'} [overflow-wrap:anywhere]`}>{entry.where}</p>}
               </div>
               {entry.count && <span className="shrink-0 text-neutral-600 tabular-nums">{entry.count}</span>}
             </li>
@@ -442,7 +442,7 @@ export function ChecksPanel({ checks, run, gate, onRun, onClose, onOpenCheck, es
     verdictBox = VERDICT_BOX.wait
     verdictIcon = <span className="checks-delay-in inline-flex"><Spinner /></span>
     headline = 'Running checks…'
-    subline = <p className="mt-0.5 text-sm/5 text-neutral-600">{checks.map((check) => check.name).join(', then ')}</p>
+    subline = <p className="mt-0.5 text-sm/5 text-neutral-600">{checks.map((check) => check.name).join(', then ')}, with the page’s code</p>
   } else if (verdict) {
     const Icon = STATUS_ICON[verdict.status]
     verdictBox = VERDICT_BOX[verdict.status]
