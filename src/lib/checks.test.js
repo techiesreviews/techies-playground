@@ -112,6 +112,11 @@ test('measures with one request to the current page', async () => {
     const unread = await measurePage(client, '/wp-admin/', { review: () => { throw new Error('odd page') } })
     assert.equal(unread.queries, 36)
     assert.deepEqual([unread.review.accessibility, unread.review.security].map(([issue]) => [issue.status, issue.kind]), Array(2).fill(['warn', 'Page could not be read']))
+    const { evaluateChecks } = await import('./checks.js')
+    for (const row of evaluateChecks({ ...MEASURED, review: unread.review }, ['code-profiler']).checks.slice(1)) {
+      assert.deepEqual([row.status, row.value, row.found.total], ['warn', '–', undefined], 'nothing was counted')
+      assert.match(row.details, /^Not checked/)
+    }
   } finally {
     console.error = log
   }

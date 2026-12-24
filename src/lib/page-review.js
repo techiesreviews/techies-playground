@@ -4,7 +4,10 @@
 
 // WordPress's own toolbar and Query Monitor's panel are only there for a signed-in developer.
 const TOOLS = '#wpadminbar, #query-monitor-main, #query-monitor-container, #query-monitor'
-const UNSEEN = `${TOOLS}, [hidden], [aria-hidden="true"], [inert], template, noscript`
+// WordPress hides parts with these two classes. Styles are not read here, so a part with one of them is
+// left out, even if a style shows it after all: better to miss a problem than to name one nobody has.
+const HIDDEN_CLASS = '.hidden, .hide-if-js'
+const UNSEEN = `${TOOLS}, ${HIDDEN_CLASS}, [hidden], [aria-hidden="true"], [inert], template, noscript`
 const HIDDEN_STYLE = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)/i
 
 function isShown(element) {
@@ -34,11 +37,16 @@ function hasName(element) {
   return labels.some((id) => element.ownerDocument.getElementById(id)?.textContent.trim())
 }
 
-function hasLabel(field) {
+// The ids that a label with words points to. Read once: a page can have thousands of fields.
+function labelledIds(doc) {
+  return new Set([...doc.querySelectorAll('label[for]')].filter((label) => spokenText(label).trim()).map((label) => label.htmlFor))
+}
+
+function hasLabel(field, labelled) {
   if (hasName(field)) return true
   const wrapping = field.closest('label')
   if (wrapping && spokenText(wrapping).trim()) return true
-  return Boolean(field.id) && [...field.ownerDocument.querySelectorAll('label[for]')].some((label) => label.htmlFor === field.id && spokenText(label).trim())
+  return labelled.has(attribute(field, 'id'))
 }
 
 // Names an element by its tag, id, name and first class. Never its value, text or full address: those
@@ -75,16 +83,17 @@ export function reviewAccessibility(doc, { admin = false } = {}) {
   const found = []
   const add = (status, kind, elements, fix, names) => { if (elements.length) found.push(issue(status, kind, elements, fix, names)) }
 
+  const labelled = labelledIds(doc)
   const html = doc.documentElement
   if (!attribute(html, 'lang')) add('fail', 'Page has no language', [html], 'Add lang to the html element, so a screen reader uses the right voice.')
   if (!doc.title.trim()) add('fail', 'Page has no title', [doc.head], 'Give the page a title: it is the first thing a screen reader says.')
   add('fail', 'Picture without a text alternative', shown('img:not([alt])').filter((image) => !hasName(image) && !['presentation', 'none'].includes(attribute(image, 'role'))),
     'Describe the picture in alt. Use an empty alt when it is only decoration.')
-  add('fail', 'Field without a label', shown('input, select, textarea').filter((field) => !NO_LABEL_NEEDED.has(attribute(field, 'type').toLowerCase()) && !hasLabel(field)),
+  add('fail', 'Field without a label', shown('input, select, textarea').filter((field) => !NO_LABEL_NEEDED.has(attribute(field, 'type').toLowerCase()) && !hasLabel(field, labelled)),
     'Connect a label to the field. A placeholder is not a label.')
   add('fail', 'Button without a name', shown('button, [role="button"], input[type="image"]').filter((button) => {
     if (hasName(button)) return false
-    return button.tagName === 'INPUT' ? !attribute(button, 'alt') : !spokenText(button).trim() && !hasLabel(button)
+    return button.tagName === 'INPUT' ? !attribute(button, 'alt') : !spokenText(button).trim() && !hasLabel(button, labelled)
   }), 'Add text or an aria-label that says what the button does.')
   add('fail', 'Link without a name', shown('a[href]').filter((link) => !hasName(link) && !spokenText(link).trim()),
     'Add text or an aria-label that says where the link goes.')
@@ -117,12 +126,14 @@ export function reviewSecurity(doc, { home = '', admin = false } = {}) {
   const add = (status, kind, elements, fix, names) => { if (elements.length) found.push(issue(status, kind, elements, fix, names)) }
   const all = (selector) => [...doc.querySelectorAll(selector)].filter((element) => !element.closest(TOOLS))
   let site = null
-  try { site = new URL(home) } catch { /* without the site's address, addresses are judged on their own */ }
+  try { site = new URL(home) } catch { /* without the site's address, no address can be compared with it */ }
   const address = (element, name) => {
     try { return new URL(attribute(element, name), site || 'https://site.invalid') } catch { return null }
   }
-  const outside = (url) => Boolean(url) && /^https?:$/.test(url.protocol) && url.host !== (site?.host || 'site.invalid')
-  const open = (url) => outside(url) && url.protocol === 'http:'
+  const outside = (url) => Boolean(site && url) && /^https?:$/.test(url.protocol) && url.host !== site.host
+  // The site's own address counts too when the site itself is on https: a common leftover after a move.
+  const open = (url) => Boolean(site && url) && url.protocol === 'http:' && (outside(url) || site.protocol === 'https:')
+  const own = (url) => Boolean(site && url) && url.host === site.host
   const hosts = (elements, name) => elements.map((element) => address(element, name).host)
 
   const code = [...all('script[src]').map((element) => [element, 'src']), ...all('iframe[src]').map((element) => [element, 'src']), ...all('link[rel~="stylesheet"][href]').map((element) => [element, 'href'])]
@@ -139,7 +150,7 @@ export function reviewSecurity(doc, { home = '', admin = false } = {}) {
   } else {
     // Asked from the field's side: a field named elements would take the place of form.elements.
     const guarded = new Set([...doc.querySelectorAll('input[name*="nonce" i]')].map((field) => field.form))
-    const unguarded = all('form').filter((form) => attribute(form, 'method').toLowerCase() === 'post' && !outside(address(form, 'action')) && !guarded.has(form))
+    const unguarded = all('form').filter((form) => attribute(form, 'method').toLowerCase() === 'post' && own(address(form, 'action')) && !guarded.has(form))
     add('warn', 'Form may accept forged requests', unguarded, 'It has no WordPress nonce field. Without one, another site can send this form in your name.')
   }
   const scripts = all('script[src]').filter((script) => outside(address(script, 'src')) && !open(address(script, 'src')) && !attribute(script, 'integrity'))

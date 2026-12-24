@@ -33,6 +33,13 @@ One row each, in the panel as approved, names real problems with the fix, and st
 | Chromium, preview Playground host, WordPress latest, Query Monitor | Open Plugins, Posts, General Settings, Profile, Add Post, Add User and Themes | nothing found | nothing found | run by hand |
 | Same | Open a page made with deliberate faults | each fault named | 5 accessibility and 3 security problems named | run by hand |
 | Same | Open the sample post | nothing found | first run: the theme's search button, which WordPress names with a script (`data-wp-bind--aria-label`); now counted as named | run by hand |
+| Node 24, Chromium 159 | `npm test`, after the release review | Query Monitor and the toolbar are left out of the search for keys; an unread page shows a dash and no count; parts with WordPress's classes `hidden` and `hide-if-js` are left out; an own `http` address counts on an https site; 5,000 labelled fields are read within 1.5 seconds | all pass; the 5,000 fields took about 50 ms | `scripts/page-review.test.mjs`, `src/lib/checks.test.js` |
+
+## Changes after the first version
+
+- The search for keys leaves out the developer tools, because only a signed-in developer sees them.
+- When the page cannot be read, the numbers stay and both new rows say that the Playground could not read it.
+- Styles are not read, so a part that a theme hides in another way can still be named, and a part with the class `hidden` that a style shows after all is missed.
 
 ## Result
 
