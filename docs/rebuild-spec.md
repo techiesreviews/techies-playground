@@ -209,6 +209,10 @@ A run loads the frame's current page once more with `techies-measure=1` through 
 | Memory | Query Monitor | over 75% of the limit | over 90% |
 | Page time | Query Monitor | over 1 s | over 3 s |
 | Slowest plugin | Code Profiler | one plugin loading in over 0.5 s | – |
+| Accessibility | the page's HTML | no `h1` (front end only), a skipped heading level | no page language or title, a picture without `alt`, a field without a label, a button or link without a name, blocked zooming |
+| Security | the page's HTML | scripts from other sites without `integrity`, pictures over http, an admin POST form without a nonce field | scripts, styles or frames over http, a form sent over http, a secret key in a front-end page |
+
+Accessibility and Security come with any check in the setup and have no **Open in** button. `src/lib/page-review.js` parses the same answer the numbers came in with `DOMParser`, which runs no script and loads nothing. It skips what nobody sees (`hidden`, `aria-hidden`, `inert`, inline `display: none`, templates), the WordPress toolbar and Query Monitor. Each kind of problem is one entry with a count, up to three elements and what to do. An element is named by its tag, `id`, `name`, first class or the last part of its address without the query, never by its value or text, because those can hold a license key; a secret key is reported by kind only. The panel says that colors, keyboard use, parts added by scripts and how plugins handle requests are not tested.
 
 A run that finishes after the site closed or relaunched is dropped.
 

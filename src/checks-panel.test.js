@@ -176,3 +176,8 @@ test('the checks run on every page that opens, also with the panel closed', () =
   assert.match(app, /watchCheckPages\(client, \{/)
   assert.match(app, /checkedPagePath\(/)
 })
+
+test('the checks the Playground does itself show without a tool to open', () => {
+  assert.match(checksPanel, /row\.tool === 'playground' \|\| checks\.some/)
+  assert.match(checksPanel, /check\.tool !== 'playground' && <p/)
+})

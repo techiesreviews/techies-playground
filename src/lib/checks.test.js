@@ -72,7 +72,7 @@ const MEASURED = {
   title: 'Dashboard', time: 0.62, memory: 44 * 1048576, memoryLimit: 256 * 1048576, queries: 36, queryTime: 0.025,
   slowQueries: 0, duplicates: 2, errorCounts: { error: 0, warning: 0, notice: 0, deprecated: 0 }, errors: [],
   calls: 0, failedCalls: 0, http: [], plugins: [{ name: 'WP 2FA', time: 0.05 }, { name: 'Query Monitor', time: 0.02 }],
-  source: 'playground', qmVersion: '', repeated: [],
+  source: 'playground', qmVersion: '', repeated: [], home: 'https://site.example/', admin: true,
 }
 
 test('reads the numbers the measure plugin appends to the page', async () => {
@@ -97,7 +97,12 @@ test('measures with one request to the current page', async () => {
   const { MEASURE_MARKER, measurePage } = await import('./checks.js')
   const calls = []
   const client = { request: async (request) => { calls.push(request); return { text: `<!-- ${MEASURE_MARKER}${encode(MEASURED)} -->` } } }
-  assert.equal((await measurePage(client, '/wp-admin/')).queries, 36)
+  const reviewed = []
+  const review = (html, options) => { reviewed.push([html.includes(MEASURE_MARKER), options]); return { accessibility: [], security: [] } }
+  const measured = await measurePage(client, '/wp-admin/', { review })
+  assert.equal(measured.queries, 36)
+  assert.deepEqual(measured.review, { accessibility: [], security: [] })
+  assert.deepEqual(reviewed, [[true, { home: 'https://site.example/', admin: true }]], 'the same answer is read for accessibility and security')
   assert.deepEqual(calls, [{ url: '/wp-admin/?techies-measure=1', method: 'GET' }])
 })
 
@@ -202,10 +207,12 @@ test('the "i" lists good, medium and bad for every check, from the same limits t
     ['php-errors', 'PHP errors', 'none', 'notices, deprecations', 'errors, warnings'],
     ['outside-calls', 'Calls to other sites', 'none failed', 'any failed', ''],
     ['slowest-plugin', 'Slowest plugin', 'up to 0.5 s', 'over 0.5 s', ''],
+    ['accessibility', 'Accessibility', 'none', 'headings', 'missing labels'],
+    ['security', 'Security', 'none', 'possible risk', 'clear risk'],
   ])
   assert.equal(LIMIT_ROWS.find((row) => row.id === 'memory').note, 'share of the site’s limit')
   assert.equal(LIMIT_ROWS.find((row) => row.id === 'slow-queries').note, 'longer than 0.05 s')
-  assert.deepEqual([...new Set(LIMIT_ROWS.map((row) => row.tool))], ['query-monitor', 'code-profiler'])
+  assert.deepEqual([...new Set(LIMIT_ROWS.map((row) => row.tool))], ['query-monitor', 'code-profiler', 'playground'])
   assert.equal(CHECKS_ARTICLE_URL, 'https://techies.review/articles/techies-playground-check-score/')
 })
 
@@ -426,4 +433,29 @@ test('uploaded Pro replaces free tester selection and free upload replaces Pro',
     assert.deepEqual(resolveCheckPlugins(recipe({ plugins: [`${id}-pro`, id], repositoryPlugins: [id] })).plugins, [`${id}-pro`])
     assert.deepEqual(resolveCheckPlugins(recipe({ plugins: [`${id}-pro`], repositoryPlugins: [id] })).repositoryPlugins, [])
   }
+})
+
+test('accessibility and security come with any check in the setup, and say what to do about each problem', async () => {
+  const { evaluateChecks } = await import('./checks.js')
+  const review = {
+    accessibility: [
+      { status: 'fail', kind: 'Field without a label', total: 3, message: '<input id="a">', fix: 'Connect a label.' },
+      { status: 'warn', kind: 'Heading level skipped', total: 1, message: '<h4> after <h2>', fix: 'Go down one level.' },
+    ],
+    security: [],
+  }
+  const [slowest, accessibility, security] = evaluateChecks({ ...MEASURED, review }, ['code-profiler']).checks
+  assert.equal(slowest.id, 'slowest-plugin')
+  assert.deepEqual([accessibility.status, accessibility.value, accessibility.details], ['fail', '4', '4 problems in this page’s code.'])
+  assert.deepEqual(accessibility.found, {
+    type: 'list', title: 'Found on this page', total: 4,
+    entries: [
+      { status: 'fail', kind: 'Field without a label', message: '<input id="a">', where: 'Connect a label.', count: '3×' },
+      { status: 'warn', kind: 'Heading level skipped', message: '<h4> after <h2>', where: 'Go down one level.', count: undefined },
+    ],
+  })
+  assert.deepEqual([security.status, security.value, security.found], ['pass', '0', undefined])
+  assert.match(accessibility.source, /still need a look by hand/, 'no promise the page is accessible')
+  assert.equal(evaluateChecks({ ...MEASURED, review: { ...review, accessibility: [review.accessibility[1]] } }, ['code-profiler']).checks[1].status, 'warn')
+  assert.deepEqual(evaluateChecks({ ...MEASURED, review }, []).checks, [])
 })
