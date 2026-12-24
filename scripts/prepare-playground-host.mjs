@@ -15,14 +15,16 @@ export const PART_SIZE = 20 * 1024 * 1024
 export const SPLIT_MANIFEST = 'split-files.json'
 
 const DROPPED_DIRECTORIES = new Set(['test-fixtures', 'demos', 'php-next', 'wp-nightly'])
-// The launcher offers beta, but its whole unpacked tree (about 3,900 files) would pass
-// the file limit. Its archive, static ZIP and asset list stay, with the minified CSS,
-// JavaScript and fonts the first page loads; Playground backfills the rest from
-// wordpress-static.zip after that page. Nightly is a full download from GitHub and
-// Playground looks for /wp-trunk/, so wp-nightly is never used.
+// The launcher offers beta and every release since 6.3, but all their unpacked trees
+// (about 2,000 files each, beta about 3,900) would pass the file limit. Beta and the
+// releases older than the newest six are slimmed: their archive, static ZIP and asset
+// list stay, with the minified CSS, JavaScript and fonts the first page loads; Playground
+// backfills the rest from wordpress-static.zip after that page. Nightly is a full download
+// from GitHub and Playground looks for /wp-trunk/, so wp-nightly is never used.
 const BETA_DIRECTORY = 'wp-beta'
-const BETA_TOP_FILES = new Set(['wordpress-static.zip', 'wordpress-remote-asset-paths'])
-const BETA_FIRST_PAGE_FILE = /\.(min\.css|min\.js|woff2?|ttf|eot)$/
+export const COMPLETE_RELEASES = 6
+const SLIM_TOP_FILES = new Set(['wordpress-static.zip', 'wordpress-remote-asset-paths'])
+const SLIM_FIRST_PAGE_FILE = /\.(min\.css|min\.js|woff2?|ttf|eot)$/
 const DROPPED_FILES = new Set(['.htaccess'])
 // The host origin keeps saved sites and filled licence keys, so it serves no page that
 // starts a Playground from its URL (index.html?blueprint-url=…, the builder, demos).
@@ -31,7 +33,13 @@ const DROPPED_FILES = new Set(['.htaccess'])
 const LAUNCHER_PAGES = new Set(['remote.html', 'wordpress-bridge.html', 'wordpress-popup.html'])
 const WORDPRESS_DIRECTORY = /^wp-(\d+\.\d+|beta|nightly|trunk)$/
 
-export function isKept(relativePath, { phpVersions = PHP_VERSIONS, offlineAssets = new Set() } = {}) {
+export function slimmedDirectories(files, completeReleases = COMPLETE_RELEASES) {
+  const releases = [...new Set(files.map((file) => file.split('/')[0]).filter((name) => /^wp-\d+\.\d+$/.test(name)))]
+  const newestFirst = releases.sort((left, right) => right.localeCompare(left, 'en', { numeric: true }))
+  return new Set([BETA_DIRECTORY, ...newestFirst.slice(completeReleases)])
+}
+
+export function isKept(relativePath, { phpVersions = PHP_VERSIONS, offlineAssets = new Set(), slimmed = new Set([BETA_DIRECTORY]) } = {}) {
   const segments = relativePath.split('/')
   const name = segments.at(-1)
   // Checked before the offline list, which names the website pages too. Playground only
@@ -40,7 +48,7 @@ export function isKept(relativePath, { phpVersions = PHP_VERSIONS, offlineAssets
   if (/\.html?$/i.test(name) && !LAUNCHER_PAGES.has(relativePath) && !WORDPRESS_DIRECTORY.test(segments[0])) return false
   if (offlineAssets.has(`/${relativePath}`)) return true
   if (DROPPED_DIRECTORIES.has(segments[0]) || DROPPED_FILES.has(relativePath)) return false
-  if (segments[0] === BETA_DIRECTORY) return segments.length === 2 ? BETA_TOP_FILES.has(name) : BETA_FIRST_PAGE_FILE.test(name)
+  if (slimmed.has(segments[0])) return segments.length === 2 ? SLIM_TOP_FILES.has(name) : SLIM_FIRST_PAGE_FILE.test(name)
   if (name.endsWith('.map') || name.endsWith('.php')) return false
   // Nightly and trunk download from a remote URL, so bundled archives of them are unused.
   if (/^wp-(nightly|trunk)\.tar-/.test(name)) return false
@@ -237,7 +245,9 @@ export async function preparePlaygroundHost({
   if ((await readdir(out)).length) throw new Error(`Output folder is not empty: ${out}`)
 
   const offlineAssets = await readOfflineAssets(source)
-  const files = (await listFiles(source)).filter((file) => isKept(file, { phpVersions, offlineAssets })).sort()
+  const built = await listFiles(source)
+  const slimmed = slimmedDirectories(built)
+  const files = built.filter((file) => isKept(file, { phpVersions, offlineAssets, slimmed })).sort()
   const manifest = {}
   const wordpressDirectories = new Set()
   const wpCliLinks = []
