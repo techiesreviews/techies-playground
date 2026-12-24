@@ -18,12 +18,12 @@ Kitchen rulebook: `scripts/agents/kit rulebook` (stations, who decides, builder 
 Agent commands: `scripts/agents/kit --help`; `scripts/agents/kit <command> --help` for one.
 
 ## Messages to Lex
-<!-- messages-to-lex:start v1 -->
+<!-- messages-to-lex:start v2 -->
 - Only what matters to him. Start with the question, or what he must do (test, do or answer).
-- Add a recommendation when it fits.
-- Caveman style, short bullets, plain words (he is not technical). He asks if he wants more context.
+- Number the choices. Add a recommendation when it fits.
+- Short, plain, full sentences (he is not technical), under 120 words. He asks if he wants more context.
 - Leave out internal process (review rounds, waivers, SHAs, file paths) unless he must act on it.
-- Example: "Keep the old export button or remove it?" / "Both do the same." / "Recommend: remove it."
+- Example: "Shall I remove the old export button? Both buttons do the same. I recommend removing it."
 <!-- messages-to-lex:end -->
 
 Review loop: `scripts/agents/kit rulebook`, section "Review loop" (3 fix rounds, 5 only for risk; stop when only nits are left; one reviewer; a findings ledger in the PR).

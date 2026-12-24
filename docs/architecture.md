@@ -38,6 +38,8 @@ The resulting layout-A page is a private local file, not a hosted launcher route
 | `src/Preview.jsx` | Render a second-tab view of the active runtime and monitor its owner through BroadcastChannel. | `src/main.jsx` for `#preview=` URLs. |
 | `src/lib/playground-preview.js` | Validate preview URLs, answer session probes, and generate the WordPress mu-plugin that redirects new-tab actions. | App, Preview, regression tests. |
 | `src/App.jsx` | Most of the UI, application state, effects and the launch lifecycle. | `src/main.jsx`; calls every `src/lib` module and Playground packages. |
+| `src/LicensePanel.jsx` | The licence screens: the Licenses panel (`LicenseManager`), the add-key form on plugin and theme rows (`AddKeyForm`), its key-plus icon, and the vault unlock prompt before launch (`VaultUnlockPrompt`). App reaches them only through their props and the vault modules. | App. |
+| `src/Select.jsx` | The shared labelled select field. | App, LicensePanel. |
 | `src/ChecksPanel.jsx` | The bar's Checks button and the Checks panel (the page checked, verdict, the "i" table of limits, an overview of the checks and one check open at a time with its limits, what it found and Open in tool). Presentational: App passes the run, the licence gate and the callbacks; the panel keeps only which check is open. | App. |
 | `src/UpdatesControl.jsx` | The bar's Updates button and its note of what the update at start changed, plus the shared bar button class, tap target, spinner and clock time. | App, ChecksPanel. |
 | `src/lib/plugin-updates.js` | The PHP that updates every plugin and theme at start (and switches updated plugins back on), its result parsing, and the bar's label and announcement. | App launch, UpdatesControl, regression tests (which run the parser on real output shapes). |
@@ -51,8 +53,11 @@ The resulting layout-A page is a private local file, not a hosted launcher route
 | `src/lib/vault.js` | IndexedDB plugin/theme ZIP CRUD and ZIP signature check. | App. |
 | `src/lib/license-vault.js` | IndexedDB encrypted license CRUD, PBKDF2 derivation, AES-GCM, clipboard copy, decrypting the newest key per package for the automatic fill. | `LicenseManager`, Add key and launch in App. |
 | `src/lib/vault-session.js` | The unlocked vault key for the page session, its listeners, and a launch's wait for an unlock, skip or close. | App, LicenseManager, Add key. |
+| `src/lib/license-list.js` | The launcher's copy of the License vault's key list (`{ records, error, loading }`, records `null` until read) and the rule built on it: a setup with uploaded plugins waits until the list is read without an error; saved-key counts; the read and retry messages and the read time limit. | App (launch gate, live upload, Launch summary). |
 | `src/lib/license-fill.js` | The PHP that hands saved keys to Freemius-based plugins (keys only in the request body), its request body, result parsing and labels, and the fill run (vault key and key reader passed in); the probe for premium Freemius plugins without a licence and the list of licences the checks wait for. | App launch. |
+| `src/lib/output-marker.js` | Read the line after the last output marker in a PHP run's text (`null` when the marker is missing or the text is not a string). | `license-fill.js`, `plugin-updates.js`, App launch. |
 | `src/lib/checks.js` | Which checks a recipe contains, adding one, where its results open, the checks and measure must-use plugins, reading one page's numbers, `CHECK_LIMITS`, the licence gate, and turning numbers into checks, verdict and announcement. | App, ChecksPanel, regression tests (which run the measure plugin in PHP 8.3). |
+| `src/lib/page-review.js` | Reads one page's HTML for accessibility and security problems, without running it. | `src/lib/checks.js` (`measurePage`), `scripts/page-review.test.mjs`. |
 | `src/lib/saved-recipes.js` | Parse, validate, upsert, rename-replace, serialize and reconcile saved recipe writes against current storage (Web Locks where supported). | Recipe library. |
 | `src/lib/recipe-library.js` | In-memory record identities, per-record save/remove/resolve queues, external-change checks and storage-event refresh. | App and handler regression tests. |
 | `src/lib/spinup-history.js` | Safe history normalization, cap, persisted-environment deduplication, read-error state and guarded mutation persistence. | App. |
@@ -211,3 +216,15 @@ Recipe autosave uses validated serialization; invalid form input removes the sto
 ## Page-wide package drops
 
 App registers capture-phase window drag listeners with cleanup and a nested-entry counter. File drags show a fixed upload overlay above launcher dialogs and the runtime frame; text/link drags retain native behavior. Drop copies FileList immediately and queues sequential imports. Each file is independently classified and persisted, then both libraries refresh. Detection inspects root or single-folder PHP/style.css headers, ignores metadata/hidden paths, limits candidate header files to 2 MiB, and rejects unknown or mixed-type archives. ZIP contents stay local; zip.js workers are disabled. A drag that begins directly inside the cross-origin WordPress iframe cannot be observed by the launcher until it crosses the parent page; once visible, the overlay covers that frame.
+
+
+## TOOLS-623: uploaded theme license keys
+
+ThemeRow reuses AddKeyForm with `kind="theme"` and separate inline-form state. Selection closes the form. AddKeyForm captures the opening metadata and passes a namespaced identity, expected record IDs and an explicit replacement record to the encrypted vault. The transaction verifies the current vault and expected records, checks the chosen record ID, package, name and creation time, then replaces only that record atomically. Add never removes another record. Multiple named keys require an explicit choice, and stale saves fail without changing data. All recipe theme changes, including uploads and imports, close the form. The manager measures its visible trigger, clamps its fixed position to the viewport, and restores trigger focus on close. Licenses handles manual copy/delete. The plugin-only automatic activation pipeline never receives theme keys. See [change evidence](changes/2026-12-15-theme-license-keys.md).
+
+
+### TOOLS-623 follow-up
+
+The replacement chooser renders saved names only while the vault session is unlocked. Multiple entries require unlocking before choosing a replacement. Duplicate names use the same saved timestamp and stable entry number in the chooser and license manager, without key material. The manager measures its rendered width, wraps deletion confirmation text and preserves outside-click focus. Escape and explicit Close restore the trigger. Regression checks inspect the actual snapshot Blob and ZIP entries using the pinned PHP runtime and test pointer access at narrow and desktop widths with CSS anchors disabled.
+
+TOOLS-623 session lifecycle: an open replacement follows the shared unlock, validates its captured record membership before showing names, and closes on any Lock or Reset notification, including an already locked vault. Late metadata reads cannot restore choices. Duplicate labels put the stable entry number first, including the closed chooser at 320px. See `src/theme-license-lifecycle.test.js` and the 15 December R3 change record.

@@ -59,6 +59,7 @@ function is_wp_error( $thing ) { return false; }
 function wp_remote_retrieve_response_code( $response ) { return $response['code']; }
 function get_plugins() { return array( 'wp-2fa/wp-2fa.php' => array( 'Name' => 'WP 2FA' ) ); }
 function is_admin() { return ! getenv( 'FRONT' ); }
+function home_url( $path ) { return 'https://site.example/scope:one' . $path; }
 // WordPress returns the document title already escaped and texturized.
 function wp_get_document_title() { return 'Site &#8211; Tagline &amp; more'; }
 function wp_strip_all_tags( $text ) { return trim( strip_tags( $text ) ); }
@@ -221,6 +222,8 @@ test('the measure plugin reports counts and times, never a query or an address w
   // Without Query Monitor the numbers are the Playground's own.
   assert.equal(report.source, 'playground')
   assert.equal(report.title, 'Plugins page')
+  assert.deepEqual([report.home, report.admin], ['https://site.example/scope:one/', true])
+  assert.equal(parseMeasurement(await measure(true, { front: true })).admin, false)
   assert.equal(report.time, 0.5)
   assert.equal(report.memoryLimit, 268435456)
   assert.deepEqual([report.queries, report.slowQueries, report.duplicates], [3, 1, 1])

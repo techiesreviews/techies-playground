@@ -1,3 +1,5 @@
+import { readMarkerLine } from './output-marker.js'
+
 // Updates every plugin and theme that WordPress offers an update for, right after a test
 // site starts, and reports each change as old → new version. WordPress's upgrader turns an
 // active plugin off before it replaces the files (outside cron), so the update code turns it
@@ -158,9 +160,9 @@ echo '${UPDATES_MARKER}' . wp_json_encode( $result );
 const text = (value) => (typeof value === 'string' ? value : '')
 
 export function parsePluginUpdates(responseText) {
-  const index = responseText.lastIndexOf(UPDATES_MARKER)
-  if (index < 0) throw new Error('WordPress did not return an update result.')
-  const raw = JSON.parse(responseText.slice(index + UPDATES_MARKER.length).trim())
+  const line = readMarkerLine(responseText, UPDATES_MARKER)
+  if (line === null) throw new Error('WordPress did not return an update result.')
+  const raw = JSON.parse(line.trim())
   const list = (value) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === 'object') : [])
   return {
     updated: list(raw.updated).map((entry) => ({ name: text(entry.name), from: text(entry.from), to: text(entry.to) })),

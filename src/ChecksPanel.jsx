@@ -252,7 +252,7 @@ function CheckDetail({ limit, check, running, onOpenCheck }) {
           <p className="mt-3 max-w-[46ch] text-sm/5 text-pretty text-neutral-600">{check.details}</p>
           <p className="mt-1 max-w-[46ch] text-xs/5 text-pretty text-neutral-500">{check.source}</p>
           <Found found={check.found} />
-          <p className="mt-4.5">
+          {check.tool !== 'playground' && <p className="mt-4.5">
             <button
               type="button"
               onClick={() => onOpenCheck(check.tool)}
@@ -261,7 +261,7 @@ function CheckDetail({ limit, check, running, onOpenCheck }) {
               Open in {toolName(check.tool)}
               <ArrowTopRightOnSquareIcon className="size-3.5 shrink-0 fill-current" aria-hidden="true" />
             </button>
-          </p>
+          </p>}
         </>
       )}
     </>
@@ -307,8 +307,8 @@ function Found({ found }) {
               <div className="min-w-0 flex-1">
                 <span className="sr-only">{STATUS_LABEL[entry.status]}:</span>
                 {entry.kind && <p className="text-[0.8125rem] font-semibold">{entry.kind}</p>}
-                <p className="font-mono text-xs/[1.125rem] text-neutral-950 [overflow-wrap:anywhere]">{entry.message}</p>
-                {entry.where && <p className="text-xs/[1.125rem] text-neutral-500 [overflow-wrap:anywhere]">{entry.where}</p>}
+                <p className="font-mono text-xs/[1.125rem] whitespace-pre-line text-neutral-950 [overflow-wrap:anywhere]">{entry.message}</p>
+                {entry.where && <p className={`text-xs/[1.125rem] ${entry.kind ? 'text-neutral-700' : 'text-neutral-500'} [overflow-wrap:anywhere]`}>{entry.where}</p>}
               </div>
               {entry.count && <span className="shrink-0 text-neutral-600 tabular-nums">{entry.count}</span>}
             </li>
@@ -336,7 +336,7 @@ export function ChecksPanel({ checks, run, gate, onRun, onClose, onOpenCheck, es
   const running = run.state === 'running'
   const report = run.state === 'done' ? run.report : null
   const verdict = report ? checksVerdict(report) : null
-  const rows = LIMIT_ROWS.filter((row) => checks.some((check) => check.id === row.tool))
+  const rows = LIMIT_ROWS.filter((row) => row.tool === 'playground' || checks.some((check) => check.id === row.tool))
   const openLimit = rows.find((row) => row.id === openId)
   const openCheck = report?.checks.find((check) => check.id === openId)
   // A check stays open across runs; the overview shows only when the check has nothing to show.
@@ -442,7 +442,7 @@ export function ChecksPanel({ checks, run, gate, onRun, onClose, onOpenCheck, es
     verdictBox = VERDICT_BOX.wait
     verdictIcon = <span className="checks-delay-in inline-flex"><Spinner /></span>
     headline = 'Running checks…'
-    subline = <p className="mt-0.5 text-sm/5 text-neutral-600">{checks.map((check) => check.name).join(', then ')}</p>
+    subline = <p className="mt-0.5 text-sm/5 text-neutral-600">{checks.map((check) => check.name).join(', then ')}, and the page’s code</p>
   } else if (verdict) {
     const Icon = STATUS_ICON[verdict.status]
     verdictBox = VERDICT_BOX[verdict.status]

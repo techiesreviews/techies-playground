@@ -1,3 +1,5 @@
+import { readMarkerLine } from './output-marker.js'
+
 // Saved license keys go into Freemius-based plugins by themselves after a launch. The
 // launcher decrypts each key in this browser and hands it to the running Playground as the
 // body of one PHP request; the code below never contains a key. Inside WordPress the
@@ -26,9 +28,9 @@ export function licenseFillBody(entries) {
 }
 
 export function parseLicenseFillResult(text) {
-  const index = typeof text === 'string' ? text.lastIndexOf(LICENSE_FILL_MARKER) : -1
-  if (index < 0) throw new Error('WordPress did not report the license results.')
-  const parsed = JSON.parse(text.slice(index + LICENSE_FILL_MARKER.length).split(/\r?\n/, 1)[0])
+  const line = readMarkerLine(text, LICENSE_FILL_MARKER)
+  if (line === null) throw new Error('WordPress did not report the license results.')
+  const parsed = JSON.parse(line)
   const results = {}
   for (const [folder, value] of Object.entries(parsed && typeof parsed === 'object' ? parsed : {})) {
     const status = typeof value?.status === 'string' ? value.status : ''
@@ -135,9 +137,9 @@ echo "\\n${FREEMIUS_LICENSES_MARKER}" . wp_json_encode( $licenses );
 const folderList = (value) => (Array.isArray(value) ? value : []).filter((folder) => typeof folder === 'string' && FOLDER.test(folder) && !/^\.+$/.test(folder))
 
 export function parseFreemiusLicenses(text) {
-  const index = typeof text === 'string' ? text.lastIndexOf(FREEMIUS_LICENSES_MARKER) : -1
-  if (index < 0) throw new Error('WordPress did not report the premium plugins.')
-  const parsed = JSON.parse(text.slice(index + FREEMIUS_LICENSES_MARKER.length).split(/\r?\n/, 1)[0]) ?? {}
+  const line = readMarkerLine(text, FREEMIUS_LICENSES_MARKER)
+  if (line === null) throw new Error('WordPress did not report the premium plugins.')
+  const parsed = JSON.parse(line) ?? {}
   return { unlicensed: folderList(parsed.unlicensed), licensed: folderList(parsed.licensed) }
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
@@ -12,13 +12,9 @@ import {
   ChevronRightIcon,
   CircleStackIcon,
   ClockIcon,
-  ClipboardDocumentIcon,
-  EyeIcon,
-  EyeSlashIcon,
   FolderOpenIcon,
   KeyIcon,
   LockClosedIcon,
-  LockOpenIcon,
   MagnifyingGlassIcon,
   PencilSquareIcon,
   PlayIcon,
@@ -78,36 +74,31 @@ import {
   spinupPersistenceLabel,
 } from './lib/playground-persistence'
 import {
-  addLicense,
-  copyLicenseToClipboard,
-  createLicenseVault,
-  deleteLicense,
-  getLicenseVaultStatus,
   listLicenseMetadata,
   readLicenseKeysForPackages,
-  resetLicenseVault,
-  unlockLicenseVault,
 } from './lib/license-vault'
 import {
   getVaultSessionKey,
   isVaultSessionUnlocked,
-  lockVaultSession,
-  startVaultSession,
-  saveIfCurrent,
-  subscribeVaultSession,
-  unlockVaultSessionIfCurrent,
   waitForVaultUnlock,
 } from './lib/vault-session'
 import {
-  fillResultRecordId,
   fillSavedLicenseKeys,
   readFreemiusLicenses,
-  licenseFillLabel,
   licenseFillSummary,
   licensesNeeded,
   activeInSite,
   packagesWithSavedKeys,
 } from './lib/license-fill'
+import {
+  LICENSE_LIST_READ_ERROR,
+  LICENSE_LIST_RETRY_ERROR,
+  LICENSE_READ_TIMEOUT_MS,
+  UNREAD_LICENSE_LIST,
+  keyCounts,
+  licenseListBlocksLaunch,
+  licenseListUnavailable,
+} from './lib/license-list'
 import {
   CHECKS,
   CHECKS_PLUGIN,
@@ -131,9 +122,12 @@ import {
   watchCheckPages,
 } from './lib/checks'
 import { runPluginUpdates, updatesAnnouncement } from './lib/plugin-updates'
+import { readMarkerLine } from './lib/output-marker'
 import { UpdatesControl } from './UpdatesControl'
 import { UploadControl } from './UploadControl'
 import { ChecksButton, ChecksPanel } from './ChecksPanel'
+import { AddKeyForm, KeyPlusIcon, LicenseManager, VaultUnlockPrompt } from './LicensePanel'
+import { Select } from './Select'
 import {
   assertZipFile,
   getPlugin,
@@ -150,10 +144,53 @@ const DRAFT_KEY = 'private-playground-launcher:draft'
 const PERSISTED_SITES_KEY = persistedSitesKey(PLAYGROUND_ORIGIN)
 const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-storage-default-v1'
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
-const LICENSE_LIST_READ_ERROR = 'Saved license keys could not be read. Launch is paused for setups with uploaded plugins so saved keys are not skipped.'
-const LICENSE_LIST_RETRY_ERROR = 'Saved license keys still could not be read. Launch is paused for setups with uploaded plugins so saved keys are not skipped.'
-const LICENSE_READ_TIMEOUT_MS = 10000
 const CHANGELOG_ENTRIES = [
+  {
+    version: '0.15.0',
+    date: 'December 24, 2026',
+    title: 'Check accessibility and security',
+    summary: 'The Checks panel now also looks for accessibility and security problems on the page you have open.',
+    changes: [
+      'Accessibility finds missing labels, names, text alternatives and page language, blocked zooming and skipped headings.',
+      'Security finds unencrypted code and forms, secret keys in the page, scripts from other sites and admin forms without a nonce.',
+      'Each problem says where it is and how to fix it.',
+    ],
+  },
+  {
+    version: '0.14.10',
+    date: 'December 15, 2026',
+    title: 'Keep storage errors visible',
+    summary: 'You can see when a save fails even if the browser cannot reload your saved keys.',
+    changes: ['Closing an outdated form leaves keyboard focus in Licenses while it is open.'],
+  },
+  {
+    version: '0.14.9',
+    date: 'December 15, 2026',
+    title: 'Unlock and save a key',
+    summary: 'If another tab saves first, you can still see why your key was not saved when you unlock and save together.',
+    changes: ['Keyboard focus stays in Licenses when you unlock the vault there.'],
+  },
+  {
+    version: '0.14.8',
+    date: 'December 15, 2026',
+    title: 'Keep failed saves visible',
+    summary: 'If another tab changes your saved keys, the form tells you to reopen it.',
+    changes: ['Key entry gets keyboard focus after verification. Unlocking in Licenses clears the old password warning.'],
+  },
+  {
+    version: '0.14.7',
+    date: 'December 15, 2026',
+    title: 'Keep every saved theme key safe',
+    summary: 'Choose which named key to replace. Other keys stay saved.',
+    changes: ['Unlock once across Licenses and replacement forms. Reset clears old choices. Duplicate names show entry numbers first.', 'Stale saves stop safely. Copy and Delete stay reachable on narrow screens and with larger text.'],
+  },
+  {
+    version: '0.14.4',
+    date: 'December 15, 2026',
+    title: 'Save license keys for uploaded themes',
+    summary: 'Add or replace an encrypted key beside an uploaded theme.',
+    changes: ['Use Licenses to copy or remove a theme key, then enter it in WordPress. Theme keys stay separate from plugin keys.'],
+  },
   {
     version: '0.14.3',
     date: 'December 2, 2026',
@@ -583,26 +620,6 @@ function rememberPersistedSite(id) {
   const sites = readPersistedSites()
   sites.add(id)
   localStorage.setItem(PERSISTED_SITES_KEY, JSON.stringify([...sites]))
-}
-
-function Select({ id, label, value, onChange, children }) {
-  return (
-    <label htmlFor={id} className="grid min-w-0 grid-cols-1 gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-      {label}
-      <span className="inline-grid min-w-0 grid-cols-[minmax(0,1fr)_--spacing(8)]">
-        <select
-          id={id}
-          name={id}
-          value={value}
-          onChange={onChange}
-          className="col-span-full row-start-1 min-w-0 w-full appearance-none rounded-lg bg-white py-2.5 pr-8 pl-3 text-base/7 font-normal text-neutral-900 ring-1 ring-neutral-950/10 outline-none focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6"
-        >
-          {children}
-        </select>
-        <ChevronDownIcon className="pointer-events-none col-start-2 row-start-1 size-4 shrink-0 place-self-center fill-neutral-500" />
-      </span>
-    </label>
-  )
 }
 
 function TextField({ id, label, value, onChange, type = 'text', placeholder = '', description = '' }) {
@@ -1080,632 +1097,6 @@ function SpinupHistoryRow({ record, active, missingCount, persistenceLabel, onCh
   )
 }
 
-function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onClose }) {
-  const sessionRef = useRef(new AbortController())
-  const closeTimerRef = useRef(null)
-  const copyTimerRef = useRef(null)
-  const panelRef = useRef(null)
-  const [initialized, setInitialized] = useState(null)
-  const unlocked = useSyncExternalStore(subscribeVaultSession, isVaultSessionUnlocked)
-  const [records, setRecords] = useState([])
-  const [password, setPassword] = useState('')
-  const [passwordConfirmation, setPasswordConfirmation] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [licenseName, setLicenseName] = useState('')
-  const [packageId, setPackageId] = useState('')
-  const [licenseKey, setLicenseKey] = useState('')
-  const [showLicenseKey, setShowLicenseKey] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const [copiedId, setCopiedId] = useState('')
-  const [confirmingDeleteId, setConfirmingDeleteId] = useState('')
-  const [deletingId, setDeletingId] = useState('')
-  const [closing, setClosing] = useState(false)
-  const [anchorPosition, setAnchorPosition] = useState({ top: 40, right: 8 })
-
-  useLayoutEffect(() => {
-    function updateAnchorPosition() {
-      const rect = anchorRef.current?.getBoundingClientRect()
-      if (!rect) return
-      setAnchorPosition({
-        top: Math.round(rect.bottom + 6),
-        right: Math.max(8, Math.round(document.documentElement.clientWidth - rect.right)),
-      })
-    }
-
-    updateAnchorPosition()
-    window.addEventListener('resize', updateAnchorPosition)
-    return () => window.removeEventListener('resize', updateAnchorPosition)
-  }, [anchorRef])
-
-  useEffect(() => {
-    let active = true
-    sessionRef.current = new AbortController()
-    getLicenseVaultStatus()
-      .then(({ initialized: vaultInitialized }) => {
-        if (active) setInitialized(vaultInitialized)
-      })
-      .catch(() => {
-        if (active) setMessage('The encrypted vault could not be opened in this browser.')
-      })
-    return () => {
-      active = false
-      sessionRef.current.abort()
-      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current)
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    function handleEscape(event) {
-      if (event.key === 'Escape') closeManager()
-    }
-
-    function handleOutsidePointer(event) {
-      if (panelRef.current?.contains(event.target) || anchorRef.current?.contains(event.target)) return
-      closeManager()
-    }
-
-    window.addEventListener('keydown', handleEscape)
-    document.addEventListener('pointerdown', handleOutsidePointer)
-    return () => {
-      window.removeEventListener('keydown', handleEscape)
-      document.removeEventListener('pointerdown', handleOutsidePointer)
-    }
-  })
-
-  useEffect(() => {
-    if (!unlocked) return
-    const { signal } = sessionRef.current
-    listLicenseMetadata()
-      .then((metadata) => {
-        if (!signal.aborted) setRecords(metadata)
-      })
-      .catch(() => {
-        if (!signal.aborted) setMessage('The encrypted vault could not be opened in this browser.')
-      })
-  }, [unlocked])
-
-  function showsFillResult(record) {
-    return fillResultRecordId(fillResults.get(record.pluginId), record.pluginId, records) === record.id
-  }
-
-  async function refreshRecords(signal) {
-    const metadata = await listLicenseMetadata()
-    onRecordsChange()
-    if (!signal.aborted) setRecords(metadata)
-  }
-
-  async function handleCreateVault(event) {
-    event.preventDefault()
-    const { signal } = sessionRef.current
-    if (signal.aborted) return
-    setMessage('')
-    if (password !== passwordConfirmation) {
-      setMessage('The master passwords do not match.')
-      return
-    }
-    setBusy(true)
-    try {
-      const key = await createLicenseVault(password)
-      if (signal.aborted) return
-      startVaultSession(key)
-      setInitialized(true)
-      setPassword('')
-      setPasswordConfirmation('')
-      await refreshRecords(signal)
-      if (signal.aborted) return
-    } catch (caught) {
-      if (signal.aborted) return
-      setMessage(caught instanceof Error ? caught.message : 'The encrypted vault could not be created.')
-    } finally {
-      if (!signal.aborted) setBusy(false)
-    }
-  }
-
-  async function handleUnlock(event) {
-    event.preventDefault()
-    const { signal } = sessionRef.current
-    if (signal.aborted) return
-    setBusy(true)
-    setMessage('')
-    try {
-      const key = await unlockLicenseVault(password)
-      if (signal.aborted) return
-      startVaultSession(key)
-      setPassword('')
-    } catch (caught) {
-      if (signal.aborted) return
-      setMessage(caught instanceof Error ? caught.message : 'The encrypted vault could not be unlocked.')
-    } finally {
-      if (!signal.aborted) setBusy(false)
-    }
-  }
-
-  function lockVault() {
-    sessionRef.current.abort()
-    sessionRef.current = new AbortController()
-    lockVaultSession()
-    setBusy(false)
-    setPassword('')
-    setPasswordConfirmation('')
-    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-    copyTimerRef.current = null
-    setRecords([])
-    setAdding(false)
-    setLicenseKey('')
-    setCopiedId('')
-    setConfirmingDeleteId('')
-    setDeletingId('')
-    setMessage('Vault locked.')
-  }
-
-  function closeManager() {
-    sessionRef.current.abort()
-    setPassword('')
-    setPasswordConfirmation('')
-    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-    copyTimerRef.current = null
-    setCopiedId('')
-    setConfirmingDeleteId('')
-    setLicenseKey('')
-    if (closing) return
-    setClosing(true)
-    closeTimerRef.current = window.setTimeout(onClose, 170)
-  }
-
-  function beginAdding() {
-    const firstPackage = packages[0]
-    setPackageId(firstPackage?.vaultId || '')
-    setLicenseName(firstPackage ? pluginLabelFromFilename(firstPackage.filename) : '')
-    setLicenseKey('')
-    setShowLicenseKey(false)
-    setAdding(true)
-    setMessage('')
-  }
-
-  function chooseLicensePackage(nextPackageId) {
-    const packageEntry = packages.find((candidate) => candidate.vaultId === nextPackageId)
-    setPackageId(nextPackageId)
-    setLicenseName(packageEntry ? pluginLabelFromFilename(packageEntry.filename) : '')
-  }
-
-  async function handleAddLicense(event) {
-    event.preventDefault()
-    const { signal } = sessionRef.current
-    if (signal.aborted) return
-    setBusy(true)
-    setMessage('')
-    try {
-      await addLicense(getVaultSessionKey(), { name: licenseName, pluginId: packageId, licenseKey })
-      // The key is saved even if the manager closed meanwhile, so Key saved must update.
-      onRecordsChange()
-      if (signal.aborted) return
-      setLicenseKey('')
-      setShowLicenseKey(false)
-      setAdding(false)
-      await refreshRecords(signal)
-      if (signal.aborted) return
-      setMessage('License encrypted and saved locally.')
-    } catch (caught) {
-      if (signal.aborted) return
-      if (caught?.name === 'VaultChangedError') {
-        lockVault()
-        setMessage(caught.message)
-        return
-      }
-      setMessage(caught instanceof Error ? caught.message : 'The license could not be saved.')
-    } finally {
-      if (!signal.aborted) setBusy(false)
-    }
-  }
-
-  async function handleCopyLicense(id) {
-    const { signal } = sessionRef.current
-    if (signal.aborted) return
-    setMessage('')
-    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-    try {
-      await copyLicenseToClipboard(getVaultSessionKey(), id, signal)
-      if (signal.aborted) return
-      setCopiedId(id)
-      copyTimerRef.current = window.setTimeout(() => {
-        setCopiedId((currentId) => currentId === id ? '' : currentId)
-        copyTimerRef.current = null
-      }, 1600)
-    } catch (caught) {
-      if (signal.aborted) return
-      setCopiedId('')
-      setMessage(caught instanceof Error ? caught.message : 'The license could not be copied.')
-    }
-  }
-
-  async function handleDeleteLicense(record) {
-    const { signal } = sessionRef.current
-    if (signal.aborted) return
-    if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-    copyTimerRef.current = null
-    setDeletingId(record.id)
-    setMessage('')
-    try {
-      await deleteLicense(record.id)
-      onRecordsChange()
-      if (signal.aborted) return
-      await refreshRecords(signal)
-      if (signal.aborted) return
-      setCopiedId('')
-      setConfirmingDeleteId('')
-      setMessage(`${record.name} removed from the vault.`)
-    } catch (caught) {
-      if (signal.aborted) return
-      setMessage(caught instanceof Error ? caught.message : 'The license could not be deleted.')
-    } finally {
-      if (!signal.aborted) setDeletingId('')
-    }
-  }
-
-  async function handleResetVault() {
-    if (sessionRef.current.signal.aborted) return
-    if (!window.confirm('Reset the encrypted vault? Every saved license will be permanently deleted.')) return
-    lockVault()
-    const { signal } = sessionRef.current
-    setBusy(true)
-    try {
-      await resetLicenseVault()
-      // The keys are gone even if the manager closed meanwhile, so Key saved must update.
-      onRecordsChange()
-      if (signal.aborted) return
-      setInitialized(false)
-      setRecords([])
-      setPassword('')
-      setMessage('Create a new encrypted vault.')
-    } catch (caught) {
-      if (signal.aborted) return
-      setMessage(caught instanceof Error ? caught.message : 'The vault could not be reset.')
-    } finally {
-      if (!signal.aborted) setBusy(false)
-    }
-  }
-
-  return (
-    <div className="contents">
-      <section
-        ref={panelRef}
-        role="dialog"
-        aria-labelledby="license-manager-title"
-        style={{
-          '--license-popover-top': `${anchorPosition.top}px`,
-          '--license-popover-right': `${anchorPosition.right}px`,
-        }}
-        className={`license-popover-anchor z-60 grid [max-height:calc(100dvh-var(--license-popover-top)-0.5rem)] w-[min(26rem,calc(100vw-1rem))] grid-rows-[auto_1fr] overflow-hidden rounded-[min(2vw,var(--radius-xl))] bg-white shadow-2xl ring-1 ring-neutral-950/10 ${closing ? 'license-popover-exit' : 'license-popover-enter'}`}
-      >
-        <div className="flex min-w-0 items-center gap-2 border-b border-white/10 bg-[#1d2327] px-3 py-2 text-white">
-          <KeyIcon className="size-4 shrink-0 fill-teal-300" />
-          <h2 id="license-manager-title" className="min-w-0 flex-1 truncate text-base/7 font-semibold text-balance text-white sm:text-sm/6">Encrypted license vault</h2>
-          {unlocked && (
-            <button type="button" onClick={lockVault} className="relative inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white/5 py-1.5 pr-2.5 pl-1.5 text-sm/5 font-medium text-white ring-1 ring-white/15 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white">
-              <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-              <LockClosedIcon className="size-4 shrink-0 fill-neutral-300" />
-              Lock
-            </button>
-          )}
-          <button type="button" aria-label="Close license manager" onClick={closeManager} className="relative shrink-0 rounded-md p-1.5 text-neutral-300 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white">
-            <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-            <XMarkIcon className="size-4 shrink-0 fill-current" />
-          </button>
-        </div>
-
-        <div className="overflow-y-auto p-4">
-          {initialized === null ? (
-            <p className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Opening the encrypted vault.</p>
-          ) : !initialized ? (
-            <form className="grid gap-5" onSubmit={handleCreateVault}>
-              <div className="grid gap-1">
-                <h3 className="text-lg font-semibold text-balance">Create a master password</h3>
-                <p className="max-w-[58ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">It encrypts every license with AES-GCM and is never stored. There is no password recovery, so keep it in your password manager.</p>
-              </div>
-              <label htmlFor="new-vault-password" className="grid gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-                Master password
-                <input id="new-vault-password" name="new-vault-password" type="password" autoComplete="new-password" minLength="12" required value={password} onChange={(event) => setPassword(event.target.value)} className="rounded-lg bg-white px-3 py-2.5 text-base/7 font-normal text-neutral-900 ring-1 ring-neutral-950/10 outline-none focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6" />
-              </label>
-              <label htmlFor="confirm-vault-password" className="grid gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-                Confirm master password
-                <input id="confirm-vault-password" name="confirm-vault-password" type="password" autoComplete="new-password" minLength="12" required value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} className="rounded-lg bg-white px-3 py-2.5 text-base/7 font-normal text-neutral-900 ring-1 ring-neutral-950/10 outline-none focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6" />
-              </label>
-              {message && <p role="alert" className="text-pretty text-base/7 text-red-700 sm:text-sm/6">{message}</p>}
-              <button type="submit" disabled={busy} className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-teal-700 py-2.5 pr-4 pl-2.5 text-sm/5 font-medium text-white ring-1 ring-teal-700 hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50">
-                <LockOpenIcon className="size-4 shrink-0 fill-white" />
-                {busy ? 'Creating…' : 'Create encrypted vault'}
-              </button>
-            </form>
-          ) : !unlocked ? (
-            <form className="grid gap-5" onSubmit={handleUnlock}>
-              <div className="grid gap-1">
-                <h3 className="text-lg font-semibold text-balance">Unlock your licenses</h3>
-                <p className="max-w-[58ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Once per session. Your saved keys then go into Freemius plugins by themselves. The password is never stored; Lock or close the tab to forget it.</p>
-              </div>
-              <label htmlFor="vault-password" className="grid gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-                Master password
-                <input id="vault-password" name="vault-password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="rounded-lg bg-white px-3 py-2.5 text-base/7 font-normal text-neutral-900 ring-1 ring-neutral-950/10 outline-none focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6" />
-              </label>
-              {message && <p role="alert" className="text-pretty text-base/7 text-red-700 sm:text-sm/6">{message}</p>}
-              <div className="flex flex-wrap items-center gap-3">
-                <button type="submit" disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 py-2.5 pr-4 pl-2.5 text-sm/5 font-medium text-white ring-1 ring-teal-700 hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50">
-                  <LockOpenIcon className="size-4 shrink-0 fill-white" />
-                  {busy ? 'Unlocking…' : 'Unlock vault'}
-                </button>
-                <button type="button" disabled={busy} onClick={handleResetVault} className="relative rounded-lg px-3 py-2 text-sm/5 font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50">
-                  <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-                  Reset vault
-                </button>
-              </div>
-            </form>
-          ) : adding ? (
-            <form className="grid gap-5" onSubmit={handleAddLicense}>
-              <div className="grid gap-1">
-                <h3 className="text-lg font-semibold text-balance">Add a license</h3>
-                <p className="max-w-[58ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Choose an uploaded plugin or theme, rename the entry if needed, then enter the key. The plaintext field is cleared immediately after encryption.</p>
-              </div>
-              <Select id="license-package" label="Package" value={packageId} onChange={(event) => chooseLicensePackage(event.target.value)}>
-                {packages.map((packageEntry) => <option key={packageEntry.vaultId} value={packageEntry.vaultId}>{pluginLabelFromFilename(packageEntry.filename)} — {packageEntry.kind}</option>)}
-              </Select>
-              <label htmlFor="license-name" className="grid gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-                License name
-                <input id="license-name" name="license-name" type="text" required value={licenseName} onChange={(event) => setLicenseName(event.target.value)} className="rounded-lg bg-white px-3 py-2.5 text-base/7 font-normal text-neutral-900 ring-1 ring-neutral-950/10 outline-none focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6" />
-              </label>
-              <label htmlFor="license-key" className="grid gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-                License key
-                <span className="relative">
-                  <input id="license-key" name="license-key" type={showLicenseKey ? 'text' : 'password'} autoComplete="off" spellCheck="false" required value={licenseKey} onChange={(event) => setLicenseKey(event.target.value)} className="w-full rounded-lg bg-white py-2.5 pr-10 pl-3 font-mono text-base/7 font-normal text-neutral-900 ring-1 ring-neutral-950/10 outline-none focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6" />
-                  <button type="button" aria-label={showLicenseKey ? 'Hide license key' : 'Show license key'} onClick={() => setShowLicenseKey((current) => !current)} className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
-                    <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-                    {showLicenseKey ? <EyeSlashIcon className="size-4 shrink-0 fill-current" /> : <EyeIcon className="size-4 shrink-0 fill-current" />}
-                  </button>
-                </span>
-              </label>
-              {message && <p role="alert" className="text-pretty text-base/7 text-red-700 sm:text-sm/6">{message}</p>}
-              <div className="flex flex-wrap items-center gap-3">
-                <button type="submit" disabled={busy || !packages.length} className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 py-2.5 pr-4 pl-2.5 text-sm/5 font-medium text-white ring-1 ring-teal-700 hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50">
-                  <LockClosedIcon className="size-4 shrink-0 fill-white" />
-                  {busy ? 'Encrypting…' : 'Encrypt and save'}
-                </button>
-                <button type="button" onClick={() => { setAdding(false); setLicenseKey(''); setMessage('') }} className="relative rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
-                  <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
-            <div className="grid gap-5">
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-                <p className="min-w-0 max-w-[52ch] flex-1 text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Names are visible after unlocking; keys stay encrypted until you press Copy or a launch fills them in.</p>
-                <button type="button" disabled={!packages.length} onClick={beginAdding} className="relative inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white py-2 pr-3 pl-2 text-sm/5 font-medium text-neutral-800 ring-1 ring-neutral-950/10 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50">
-                  <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-                  <KeyPlusIcon />
-                  Add license
-                </button>
-              </div>
-              {message && <p aria-live="polite" className="text-pretty text-base/7 text-teal-800 sm:text-sm/6">{message}</p>}
-              {records.length ? (
-                <ul role="list" className="divide-y divide-neutral-950/8">
-                  {records.map((record) => (
-                    <li key={record.id} className="group relative min-w-0 py-1">
-                      {confirmingDeleteId === record.id ? (
-                        <div className="flex min-w-0 items-center gap-2 rounded-lg bg-red-50 py-1.5 pr-1.5 pl-2">
-                          <p className="min-w-0 flex-1 truncate text-base/7 font-medium text-neutral-900 sm:text-sm/6">Delete {record.name}?</p>
-                          <button type="button" disabled={deletingId === record.id} onClick={() => handleDeleteLicense(record)} className="relative shrink-0 rounded-md px-2 py-1 text-base/7 font-medium text-red-700 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-wait disabled:opacity-60 sm:text-sm/6">
-                            {deletingId === record.id ? 'Deleting…' : 'Delete'}
-                          </button>
-                          <button type="button" disabled={deletingId === record.id} onClick={() => setConfirmingDeleteId('')} className="relative shrink-0 rounded-md px-2 py-1 text-base/7 font-medium text-neutral-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-60 sm:text-sm/6">
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={copiedId === record.id ? `${record.name} license copied` : `Copy ${record.name} license key`}
-                            aria-describedby={showsFillResult(record) ? `license-fill-${record.id}` : undefined}
-                            onClick={() => handleCopyLicense(record.id)}
-                            className={`w-full min-w-0 rounded-lg py-2 pr-20 pl-2 text-left text-base/7 font-medium hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 sm:text-sm/6 ${copiedId === record.id ? 'text-teal-700' : 'text-neutral-900'}`}
-                          >
-                            {copiedId === record.id ? (
-                              <span className="flex min-w-0 items-center gap-1.5">
-                                <CheckIcon className="size-4 shrink-0 fill-teal-700" />
-                                <span className="truncate">Copied</span>
-                              </span>
-                            ) : (
-                              <>
-                                <span className="block truncate">{record.name}</span>
-                                <ClipboardDocumentIcon className="pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100 pointer-fine:opacity-0 absolute top-4.5 right-9 size-4 shrink-0 fill-neutral-500 sm:top-4" />
-                              </>
-                            )}
-                          </button>
-                          <button type="button" aria-label={`Delete ${record.name}`} onClick={() => { setConfirmingDeleteId(record.id); setMessage('') }} className="absolute top-3 right-1 rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-red-700 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 sm:top-2.5">
-                            <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-                            <TrashIcon className="size-4 shrink-0 fill-current" />
-                          </button>
-                          {showsFillResult(record) && <LicenseFillLine id={`license-fill-${record.id}`} result={fillResults.get(record.pluginId)} />}
-                        </>
-                      )}
-                      <span className="sr-only" aria-live="polite">{copiedId === record.id ? `${record.name} copied.` : ''}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="rounded-lg bg-neutral-100 p-4">
-                  <p className="text-pretty text-base/7 font-medium text-neutral-900 sm:text-sm/6">No licenses saved.</p>
-                  <p className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Add one when you are ready. A key leaves this browser only when a launch fills it into a Freemius plugin, which sends it to Freemius.</p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
-    </div>
-  )
-}
-
-function LicenseFillLine({ id, result }) {
-  const { tone, text } = licenseFillLabel(result)
-  return <span id={id} className={`block px-2 pb-1 text-base/7 font-normal [overflow-wrap:anywhere] sm:text-sm/6 ${tone === 'ok' ? 'text-teal-700' : tone === 'warn' ? 'text-amber-700' : 'text-neutral-500'}`}>{text}</span>
-}
-
-// Stays at 16 px on every screen: iOS Safari zooms the page into a smaller field on focus.
-const inputClassName = 'w-full rounded-lg bg-white px-3 py-2.5 text-base/7 font-normal text-neutral-900 ring-1 ring-neutral-950/10 outline-none focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2'
-
-// Lives inside the launch form, so it is a group of fields with its own Save button
-// instead of a nested <form>; Enter in a field saves instead of launching. No HTML
-// validation attributes either: they would block the launch form (createLicenseVault
-// checks the 12-character minimum on Save).
-function AddKeyForm({ plugin, onSaved, onSavedElsewhere, onCancel }) {
-  const [vaultState, setVaultState] = useState(() => (isVaultSessionUnlocked() ? 'unlocked' : 'checking'))
-  const [password, setPassword] = useState('')
-  const [confirmation, setConfirmation] = useState('')
-  const [licenseKey, setLicenseKey] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const firstFieldRef = useRef(null)
-  const openRef = useRef(true)
-  const fieldId = `add-key-${plugin.id}`
-  useEffect(() => {
-    // Set again on every mount: React's StrictMode runs this cleanup once before the real mount.
-    openRef.current = true
-    return () => {
-      openRef.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (vaultState !== 'checking') return undefined
-    let active = true
-    getLicenseVaultStatus()
-      .then(({ initialized }) => {
-        if (active) setVaultState(initialized ? 'locked' : 'none')
-      })
-      .catch(() => {
-        if (!active) return
-        setVaultState('locked')
-        setMessage('The encrypted vault could not be opened in this browser.')
-      })
-    return () => {
-      active = false
-    }
-  }, [vaultState])
-
-  useEffect(() => {
-    if (vaultState !== 'checking') firstFieldRef.current?.focus()
-  }, [vaultState])
-
-  async function save() {
-    if (busy || vaultState === 'checking') return
-    if (vaultState === 'unlocked' && !isVaultSessionUnlocked()) {
-      setMessage('The vault was locked. Enter your master password to save the key.')
-      setVaultState('checking')
-      return
-    }
-    setMessage('')
-    if (vaultState === 'none' && password !== confirmation) {
-      setMessage('The master passwords do not match.')
-      return
-    }
-    if (!licenseKey.trim()) {
-      setMessage('Enter a license key.')
-      return
-    }
-    setBusy(true)
-    try {
-      if (!getVaultSessionKey()) {
-        const unlock = () => (vaultState === 'none' ? createLicenseVault(password) : unlockLicenseVault(password))
-        if (!await unlockVaultSessionIfCurrent(unlock, () => openRef.current)) {
-          if (!openRef.current) return
-          setMessage('The vault was locked or reset meanwhile. Try again.')
-          setVaultState('checking')
-          setBusy(false)
-          return
-        }
-      }
-      const stillOpen = await saveIfCurrent(
-        () => addLicense(getVaultSessionKey(), { name: plugin.label, pluginId: `plugin:${plugin.id}`, licenseKey }),
-        () => openRef.current,
-      )
-      if (!stillOpen) {
-        onSavedElsewhere()
-        return
-      }
-      setLicenseKey('')
-      setPassword('')
-      setConfirmation('')
-      onSaved()
-    } catch (caught) {
-      if (!openRef.current) return
-      setMessage(caught instanceof Error ? caught.message : 'The license could not be saved.')
-      if (caught?.name === 'VaultChangedError') {
-        lockVaultSession()
-        setVaultState('checking')
-      }
-      setBusy(false)
-    }
-  }
-
-  function saveOnEnter(event) {
-    if (event.key !== 'Enter') return
-    event.preventDefault()
-    save()
-  }
-
-  function cancelOnEscape(event) {
-    if (event.key !== 'Escape' || busy) return
-    event.preventDefault()
-    onCancel()
-  }
-
-  if (vaultState === 'checking') return <p className="text-base/7 text-neutral-600 sm:text-sm/6">Opening the encrypted vault.</p>
-  const locked = vaultState !== 'unlocked'
-  return (
-    <div role="group" aria-label={`Add a license key for ${plugin.label}`} onKeyDown={cancelOnEscape} className="grid gap-3 rounded-lg bg-white p-3 ring-1 ring-neutral-950/10">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {locked && (
-          <label htmlFor={`${fieldId}-password`} className="grid gap-1.5 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-            {vaultState === 'none' ? 'New master password' : 'Master password'}
-            <input ref={firstFieldRef} id={`${fieldId}-password`} type="password" autoComplete={vaultState === 'none' ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} onKeyDown={saveOnEnter} className={inputClassName} />
-          </label>
-        )}
-        {vaultState === 'none' && (
-          <label htmlFor={`${fieldId}-confirm`} className="grid gap-1.5 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-            Confirm master password
-            <input id={`${fieldId}-confirm`} type="password" autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} onKeyDown={saveOnEnter} className={inputClassName} />
-          </label>
-        )}
-        <label htmlFor={`${fieldId}-key`} className="grid gap-1.5 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-          License key
-          <input ref={locked ? undefined : firstFieldRef} id={`${fieldId}-key`} type="password" autoComplete="off" spellCheck="false" value={licenseKey} onChange={(event) => setLicenseKey(event.target.value)} onKeyDown={saveOnEnter} className={`${inputClassName} font-mono`} />
-        </label>
-      </div>
-      {message && <p role="alert" className="text-pretty text-base/7 text-red-700 sm:text-sm/6">{message}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy} onClick={save} className="relative inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-teal-700 py-2 pr-3 pl-2 text-sm/5 font-medium text-white ring-1 ring-teal-700 hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50">
-          <LockClosedIcon className="size-4 shrink-0 fill-white" />
-          {busy ? 'Saving…' : 'Save key'}
-        </button>
-        <button type="button" disabled={busy} onClick={onCancel} className="relative rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50">
-          <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-          Cancel
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function KeyPlusIcon() {
-  return (
-    <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-0.5 text-neutral-500">
-      <KeyIcon className="size-4 fill-current" />
-      <PlusIcon className="size-3 fill-current" />
-    </span>
-  )
-}
-
 function PluginRow({ plugin, selected, installResult, keysLoaded = true, keySaved, addingKey, onToggle, onReplace, onRemove, onAddKey, onCancelKey, onKeySaved, onKeysChanged }) {
   const size = `${(plugin.size / 1024 / 1024).toFixed(1)} MB`
   const versionHint = plugin.versionHint || extractVersionHint(plugin.filename)
@@ -1768,12 +1159,13 @@ function PluginRow({ plugin, selected, installResult, keysLoaded = true, keySave
   )
 }
 
-function ThemeRow({ theme, selected, onSelect, onReplace, onRemove }) {
+function ThemeRow({ theme, selected, keysLoaded, keySaved, keyRecords, addingKey, onAddKey, onCancelKey, onKeySaved, onKeysChanged, onManageKeys, onSelect, onReplace, onRemove }) {
   const size = `${(theme.size / 1024 / 1024).toFixed(1)} MB`
   const versionHint = theme.versionHint || extractVersionHint(theme.filename)
   const packageDetails = [versionHint && `version ${versionHint}`, size, 'stored only in this browser'].filter(Boolean).join(', ')
   return (
-    <div className="group flex min-w-0 items-start gap-3 border-t border-neutral-950/8 py-4 first:border-t-0 first:pt-0 last:pb-0 any-pointer-coarse:flex-wrap">
+    <>
+    <div className="group flex min-w-0 items-start gap-3 border-t border-neutral-950/8 py-4 first:border-t-0 first:pt-0 last:pb-0 flex-wrap">
       <PackageArtwork label={theme.label} kind="theme" />
       <div className="min-w-0 flex-1 basis-40 text-base/7 sm:text-sm/6">
         <Radio
@@ -1786,6 +1178,12 @@ function ThemeRow({ theme, selected, onSelect, onReplace, onRemove }) {
         />
         <p className="truncate pl-8 font-mono text-base/7 text-neutral-500 sm:pl-7 sm:text-sm/6">{theme.id}</p>
       </div>
+      {keysLoaded && !addingKey && (
+        <button type="button" id={`add-theme-key-button-${theme.id}`} onClick={() => onAddKey(theme.id)} aria-label={`${keySaved ? 'Replace' : 'Add'} a license key for ${theme.label}`} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg bg-white px-2 text-sm/5 font-medium text-neutral-800 ring-1 ring-neutral-950/10 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
+          {keySaved ? <KeyIcon className="size-4 fill-teal-700" /> : <KeyPlusIcon />}
+          {keySaved ? 'Replace key' : 'Add key'}
+        </button>
+      )}
       <div className="flex shrink-0 items-center gap-1 pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover:pointer-events-auto pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:pointer-events-auto pointer-fine:group-focus-within:opacity-100 any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100">
         <button
           type="button"
@@ -1805,6 +1203,9 @@ function ThemeRow({ theme, selected, onSelect, onReplace, onRemove }) {
         </button>
       </div>
     </div>
+    {addingKey && <AddKeyForm key={`theme:${theme.id}`} plugin={theme} kind="theme" keyRecords={keyRecords} onSaved={onKeySaved} onSavedElsewhere={onKeysChanged} onCancel={onCancelKey} />}
+    {keySaved && <button type="button" onClick={onManageKeys} className="min-h-11 rounded-lg px-3 text-left text-sm/6 text-teal-800 hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-teal-600">Copy key in Licenses; enter it in WordPress</button>}
+    </>
   )
 }
 
@@ -1922,67 +1323,6 @@ function FeaturedPluginCard({ plugin, selected, onToggle }) {
   )
 }
 
-function VaultUnlockPrompt({ onUnlocked, onSkip, onCancel }) {
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  const openRef = useRef(true)
-  useEffect(() => {
-    // Set again on every mount: React's StrictMode runs this cleanup once before the real mount.
-    openRef.current = true
-    return () => {
-      openRef.current = false
-    }
-  }, [])
-
-  async function handleSubmit(event) {
-    event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setMessage('')
-    try {
-      if (!await unlockVaultSessionIfCurrent(() => unlockLicenseVault(password), () => openRef.current)) {
-        if (!openRef.current) return
-        setMessage('The vault was locked or reset meanwhile. Unlock again, or start without keys.')
-        setBusy(false)
-        return
-      }
-      setPassword('')
-      onUnlocked()
-    } catch (caught) {
-      if (!openRef.current) return
-      setMessage(caught instanceof Error ? caught.message : 'The encrypted vault could not be unlocked.')
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="absolute inset-0 z-10 grid justify-items-center overflow-y-auto bg-neutral-950/40 p-4">
-      <form role="dialog" aria-labelledby="vault-unlock-title" aria-describedby="vault-unlock-description" onSubmit={handleSubmit} onKeyDown={(event) => { if (event.key === 'Escape') onCancel() }} className="my-auto grid w-full max-w-md gap-4 rounded-[min(2vw,var(--radius-xl))] bg-white p-5 shadow-2xl ring-1 ring-neutral-950/10">
-        <div className="grid gap-1">
-          <h2 id="vault-unlock-title" className="text-lg font-semibold text-balance">Unlock your license vault</h2>
-          <p id="vault-unlock-description" className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Once per session. Your saved keys then go in by themselves.</p>
-        </div>
-        <label htmlFor="launch-vault-password" className="grid gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
-          Master password
-          <input id="launch-vault-password" name="launch-vault-password" type="password" autoComplete="current-password" required autoFocus value={password} onChange={(event) => setPassword(event.target.value)} className={inputClassName} />
-        </label>
-        {message && <p role="alert" className="text-pretty text-base/7 text-red-700 sm:text-sm/6">{message}</p>}
-        <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={busy} className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-lg bg-teal-700 py-2.5 pr-4 pl-2.5 text-sm/5 font-medium text-white ring-1 ring-teal-700 hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:cursor-not-allowed disabled:opacity-50">
-          <LockOpenIcon className="size-4 shrink-0 fill-white" />
-          {busy ? 'Unlocking…' : 'Unlock and start'}
-        </button>
-        <button type="button" disabled={busy} onClick={onSkip} className="relative w-fit rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50">
-          <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2" aria-hidden="true" />
-          Start without keys
-        </button>
-        </div>
-      </form>
-    </div>
-  )
-}
-
 export default function App() {
   const [isDraggingPackages, setIsDraggingPackages] = useState(false)
   const [uploadMessage, setUploadMessage] = useState('')
@@ -2007,6 +1347,7 @@ export default function App() {
   const [playgroundFrameKey, setPlaygroundFrameKey] = useState(0)
   const launchButtonRef = useRef(null)
   const licenseButtonRef = useRef(null)
+  const licenseManagerAnchorRef = useRef(null)
   const zipInputRef = useRef(null)
   const replacementZipInputRef = useRef(null)
   const themeZipInputRef = useRef(null)
@@ -2064,18 +1405,19 @@ export default function App() {
   const [snapshotExporting, setSnapshotExporting] = useState(false)
   const [error, setError] = useState('')
   const [wordpressVersionOptions, setWordPressVersionOptions] = useState(WORDPRESS_VERSION_FALLBACK_OPTIONS)
-  // null until the vault's key list has been read, so a launch never misses saved keys.
-  const [licenseStorage, setLicenseStorage] = useState({ records: null, error: '', loading: true })
+  // records stay null until the vault's key list has been read, so a launch never misses saved keys.
+  const [licenseStorage, setLicenseStorage] = useState(UNREAD_LICENSE_LIST)
   const licenseStorageRef = useRef(licenseStorage)
   const licenseRecords = licenseStorage.records
   const licenseRecordsError = licenseStorage.error
-  const licenseListUnavailable = (current = licenseStorage) => current.records === null || Boolean(current.error) || current.loading
-  const keysBlockLaunch = (candidate, current = licenseStorage) => Boolean(candidate?.plugins?.length) && licenseListUnavailable(current)
+  const keysBlockLaunch = (candidate, current = licenseStorage) => licenseListBlocksLaunch(candidate, current)
   const licenseReadIdRef = useRef(0)
   const retryLicenseButtonRef = useRef(null)
   const activeSetupTabRef = useRef(null)
   const launchRef = useRef(null)
   const [addingKeyFor, setAddingKeyFor] = useState('')
+  const [addingThemeKeyFor, setAddingThemeKeyFor] = useState('')
+  useEffect(() => { setAddingThemeKeyFor('') }, [recipe.theme, recipe.repositoryTheme])
   const [unlockPending, setUnlockPending] = useState(false)
   const unlockResolveRef = useRef(null)
   const [licenseFill, setLicenseFill] = useState([])
@@ -2107,10 +1449,7 @@ export default function App() {
   const checksEscapeRef = useRef(null)
   const launchAbortRef = useRef(null)
   const savedKeyPackages = useMemo(() => packagesWithSavedKeys(licenseRecords || []), [licenseRecords])
-  const keyCountsFor = (candidate) => ({
-    total: candidate.plugins.length,
-    saved: licenseRecords === null ? null : candidate.plugins.filter((id) => savedKeyPackages.has(`plugin:${id}`)).length,
-  })
+  const keyCountsFor = (candidate) => keyCounts(candidate, licenseRecords === null ? null : savedKeyPackages)
   const activeChecks = useMemo(() => checksInSetup(recipe), [recipe])
   const fillResults = useMemo(() => new Map(licenseFill.map((result) => [result.vaultId, result])), [licenseFill])
   const checksLicenseGate = useMemo(() => checksGate(licensedPackageIds, licenseFill, siteLicensedIds), [licensedPackageIds, licenseFill, siteLicensedIds])
@@ -2842,11 +2181,13 @@ export default function App() {
   }
 
   function chooseTheme(id) {
+    setAddingThemeKeyFor('')
     if (id) setThemeRecency((current) => markPluginSelected(current, id))
     updateRecipe({ theme: id, repositoryTheme: '' })
   }
 
   function chooseRepositoryTheme(slug) {
+    setAddingThemeKeyFor('')
     updateRecipe({ repositoryTheme: slug, theme: '' })
   }
 
@@ -2858,6 +2199,7 @@ export default function App() {
   }
 
   async function handleRemoveTheme(id) {
+    setAddingThemeKeyFor('')
     await removeTheme(id)
     setThemeRecency((current) => forgetPluginRecency(current, id))
     if (recipe.theme === id) updateRecipe({ theme: '' })
@@ -3026,10 +2368,7 @@ echo 'PLAYGROUND_WORDPRESS_VERSION:' . $wp_version;
       })
       if (launchId !== launchIdRef.current) return
       const wordpressVersionMarker = 'PLAYGROUND_WORDPRESS_VERSION:'
-      const wordpressVersionMarkerIndex = wordpressVersionResponse.text.lastIndexOf(wordpressVersionMarker)
-      const launchedWordPressVersion = wordpressVersionMarkerIndex >= 0
-        ? wordpressVersionResponse.text.slice(wordpressVersionMarkerIndex + wordpressVersionMarker.length).split(/\r?\n/, 1)[0].trim()
-        : ''
+      const launchedWordPressVersion = (readMarkerLine(wordpressVersionResponse.text, wordpressVersionMarker) ?? '').trim()
       if (!launchedWordPressVersion) throw new Error('The launched WordPress version could not be verified.')
       if (expectedLatestWordPressVersion && launchedWordPressVersion !== expectedLatestWordPressVersion) {
         throw new Error(`Playground started WordPress ${launchedWordPressVersion}, but the latest stable release is ${expectedLatestWordPressVersion}.`)
@@ -3097,10 +2436,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
         })
         if (launchId !== launchIdRef.current) return
         const activeThemeMarker = 'PLAYGROUND_ACTIVE_THEME:'
-        const activeThemeMarkerIndex = activeThemeResponse.text.lastIndexOf(activeThemeMarker)
-        const activeThemeId = activeThemeMarkerIndex >= 0
-          ? activeThemeResponse.text.slice(activeThemeMarkerIndex + activeThemeMarker.length).trim()
-          : ''
+        const activeThemeId = (readMarkerLine(activeThemeResponse.text, activeThemeMarker) ?? '').trim()
         if (activeThemeId !== launchedRecipe.theme) throw new Error(`${installedTheme.label} was installed but could not be activated.`)
       } else {
         setStatus({ running: true, step: 2, message: 'Selected packages are installed.' })
@@ -3506,6 +2842,20 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                               key={theme.id}
                               theme={theme}
                               selected={recipe.theme === theme.id}
+                              keysLoaded={licenseRecords !== null}
+                              keySaved={savedKeyPackages.has(`theme:${theme.id}`)}
+                              keyRecords={(licenseRecords || []).filter((record) => record.pluginId === `theme:${theme.id}`)}
+                              addingKey={addingThemeKeyFor === theme.id}
+                              onAddKey={setAddingThemeKeyFor}
+                              onCancelKey={() => {
+                                setAddingThemeKeyFor('')
+                                window.requestAnimationFrame(() => {
+                                  if (!document.getElementById('license-manager-title')) document.getElementById(`add-theme-key-button-${theme.id}`)?.focus()
+                                })
+                              }}
+                              onKeySaved={() => { setAddingThemeKeyFor(''); refreshLicenseRecords() }}
+                              onKeysChanged={refreshLicenseRecords}
+                              onManageKeys={(event) => { licenseManagerAnchorRef.current = event.currentTarget; setShowLicenseManager(true) }}
                               onSelect={chooseTheme}
                               onReplace={replaceThemeZip}
                               onRemove={handleRemoveTheme}
@@ -3630,12 +2980,16 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                                 onKeysChanged={refreshLicenseRecords}
                                 onCancelKey={() => {
                                   setAddingKeyFor('')
-                                  window.requestAnimationFrame(() => document.getElementById(`add-key-button-${plugin.id}`)?.focus())
+                                  window.requestAnimationFrame(() => {
+                                    if (!document.getElementById('license-manager-title')) document.getElementById(`add-key-button-${plugin.id}`)?.focus()
+                                  })
                                 }}
                                 onKeySaved={() => {
                                   setAddingKeyFor('')
                                   refreshLicenseRecords()
-                                  window.requestAnimationFrame(() => document.getElementById(`plugin-${plugin.id}`)?.focus())
+                                  window.requestAnimationFrame(() => {
+                                    if (!document.getElementById('license-manager-title')) document.getElementById(`plugin-${plugin.id}`)?.focus()
+                                  })
                                 }}
                               />
                             ))}
@@ -3848,7 +3202,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
               aria-haspopup="dialog"
               aria-expanded={showLicenseManager}
               title="Licenses"
-              onClick={() => setShowLicenseManager(true)}
+              onClick={(event) => { licenseManagerAnchorRef.current = event.currentTarget; setShowLicenseManager(true) }}
               className="relative inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white/5 py-1 pr-2.5 pl-1 text-sm/5 font-medium text-white ring-1 ring-white/15 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white max-md:px-2.5 max-xs:min-w-10 max-xs:justify-center max-xs:gap-1 max-xs:px-1.5 @max-[20rem]:min-h-[max(1.75rem,calc(44px-0.5rem))] [anchor-name:--license-trigger]"
             >
               <span className="pointer-fine:hidden absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2 max-sm:h-14 max-sm:w-[calc(100%+0.625rem)] max-xs:w-[calc(100%+0.25rem)] @max-[20rem]:h-[calc(100%+0.5rem)] @max-[20rem]:w-[calc(100%+0.25rem)]" aria-hidden="true" />
@@ -3929,7 +3283,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
           </div>
         </div>
       </section>
-      {showLicenseManager && <LicenseManager packages={licensePackages} anchorRef={licenseButtonRef} fillResults={fillResults} onRecordsChange={refreshLicenseRecords} onClose={() => setShowLicenseManager(false)} />}
+      {showLicenseManager && <LicenseManager packages={licensePackages} anchorRef={licenseManagerAnchorRef} fillResults={fillResults} onRecordsChange={refreshLicenseRecords} onClose={(restoreFocus) => { setShowLicenseManager(false); if (restoreFocus) licenseManagerAnchorRef.current?.focus() }} />}
     </div>
   )
 }

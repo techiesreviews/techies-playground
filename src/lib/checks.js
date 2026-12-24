@@ -1,3 +1,5 @@
+import { reviewPage } from './page-review.js'
+
 // Checks are free WordPress plugins that measure a setup. A check counts as part of a
 // setup when its plugin is in the recipe, from WordPress.org or as an uploaded ZIP (free
 // or paid). The launcher's Checks panel shows a summary of one page; each check opens its
@@ -398,6 +400,8 @@ function techies_measure_report() {
 	$title = is_admin() ? ( isset( $GLOBALS['title'] ) ? $GLOBALS['title'] : '' ) : wp_get_document_title();
 	$report = array(
 		'source'      => 'playground',
+		'home'        => home_url( '/' ),
+		'admin'       => is_admin(),
 		'title'       => html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ),
 		'time'        => timer_float(),
 		'memory'      => memory_get_peak_usage(),
@@ -465,6 +469,8 @@ export function parseMeasurement(responseText) {
   return {
     source: raw.source === 'query-monitor' ? 'query-monitor' : 'playground',
     qmVersion: typeof raw.qmVersion === 'string' ? raw.qmVersion : '',
+    home: typeof raw.home === 'string' ? raw.home : '',
+    admin: raw.admin === true,
     title: typeof raw.title === 'string' ? raw.title : '',
     time: number(raw.time),
     memory: number(raw.memory),
@@ -483,9 +489,19 @@ export function parseMeasurement(responseText) {
   }
 }
 
-export async function measurePage(client, currentPath) {
+// The page's numbers, and what its own HTML shows (see page-review.js).
+const UNREAD = [{ status: 'warn', kind: 'Page could not be read', total: 0, message: 'The Playground could not read this page’s code.', fix: 'Look at this page by hand.' }]
+
+export async function measurePage(client, currentPath, { review = reviewPage } = {}) {
   const response = await client.request({ url: measurePath(currentPath), method: 'GET' })
-  return parseMeasurement(response.text)
+  const measurement = parseMeasurement(response.text)
+  let found = { accessibility: UNREAD, security: UNREAD }
+  try {
+    found = review(response.text, { home: measurement.home, admin: measurement.admin })
+  } catch (error) {
+    console.error('The page review failed; the numbers are still shown.', error)
+  }
+  return { ...measurement, review: found }
 }
 
 // Checks start by themselves only once every license the setup needs (each launched plugin
@@ -522,6 +538,8 @@ export const LIMIT_ROWS = Object.freeze([
   { id: 'php-errors', tool: 'query-monitor', name: 'PHP errors', good: 'none', medium: 'notices, deprecations', bad: 'errors, warnings' },
   { id: 'outside-calls', tool: 'query-monitor', name: 'Calls to other sites', good: 'none failed', medium: 'any failed', bad: '' },
   { id: 'slowest-plugin', tool: 'code-profiler', name: 'Slowest plugin', good: `up to ${CHECK_LIMITS.pluginLoadWarnSeconds} s`, medium: `over ${CHECK_LIMITS.pluginLoadWarnSeconds} s`, bad: '' },
+  { id: 'accessibility', tool: 'playground', name: 'Accessibility', note: 'problems in the page’s code', good: 'none', medium: 'no h1, skipped level', bad: 'no name, label, alt, language or title; zoom blocked' },
+  { id: 'security', tool: 'playground', name: 'Security', note: 'problems in the page’s code', good: 'none', medium: 'outside scripts, http pictures, form without nonce', bad: 'http code or forms, secret key' },
 ].map((row) => Object.freeze(row)))
 
 const STATUS_ORDER = { fail: 0, warn: 1, pass: 2 }
@@ -641,6 +659,24 @@ const ERROR_WORDS = Object.fromEntries(ERROR_KINDS)
 // A "found" list only when there is something in it.
 const foundList = (title, total, entries) => (entries.length ? { type: 'list', title, total, entries } : undefined)
 
+const REVIEW_SOURCE = {
+  accessibility: 'Read by the Playground from this page’s code. Colors, keyboard use and parts added by scripts still need a look by hand.',
+  security: 'Read by the Playground from this page’s code. It does not test how plugins handle requests.',
+}
+
+function reviewCheck(id, name, issues) {
+  const total = issues.reduce((sum, entry) => sum + entry.total, 0)
+  const unread = issues.length > 0 && total === 0
+  return {
+    id, tool: 'playground', name, source: REVIEW_SOURCE[id], value: unread ? 'not checked' : String(total),
+    status: issues.some((entry) => entry.status === 'fail') ? 'fail' : issues.length ? 'warn' : 'pass',
+    details: unread ? 'This page was not checked. The reason is below.' : total ? `${plural(total, 'problem')} in this page’s code.` : 'No problem found in this page’s code.',
+    found: foundList('Found on this page', unread ? undefined : total, issues.map((entry) => ({
+      status: entry.status, kind: entry.kind, message: entry.message, where: entry.fix, count: entry.total > 1 ? `${entry.total}×` : undefined,
+    }))),
+  }
+}
+
 // Turns one page's numbers into the panel's checks: Query Monitor's when it is in the setup,
 // Code Profiler's when it is. Each check passes, warns or fails against CHECK_LIMITS, says
 // where its number came from and lists what it found.
@@ -727,6 +763,9 @@ export function evaluateChecks(measurement, checkIds) {
         : undefined,
     })
   }
+
+  // Read by the Playground itself, so they come with any check in the setup.
+  if (checkIds.length && m.review) checks.push(reviewCheck('accessibility', 'Accessibility', m.review.accessibility), reviewCheck('security', 'Security', m.review.security))
 
   const count = (status) => checks.filter((check) => check.status === status).length
   return { checks, passed: count('pass'), warnings: count('warn'), failed: count('fail') }

@@ -42,7 +42,7 @@ Techies Playground is a browser-local control panel that assembles and launches 
 | Browser-saved environment | A Playground WordPress filesystem mounted to OPFS and resumable by recipe identity. |
 | Temporary environment | An in-memory Playground whose site changes are discarded when closed. |
 | Site identity | Normalized combination of recipe name, resolved WordPress version, and PHP version. It selects the OPFS path. |
-| Check | A free plugin that measures a setup (Query Monitor, Code Profiler; `src/lib/checks.js`). It counts when its plugin is in the recipe, and its results are read inside WordPress. |
+| Check | A free plugin that measures a setup (Query Monitor, Code Profiler; `src/lib/checks.js`). It counts when its plugin is in the recipe, and its results are read inside WordPress. With any check in the setup, the launcher also reads the page's HTML for accessibility and security problems (`src/lib/page-review.js`). |
 | Snapshot | A downloaded ZIP of the running site's `wp-content`, not a full server image. |
 
 ## System map
@@ -90,7 +90,7 @@ Release `dev` to `main` (`kit pr --release --base main`)
 - `src/App.jsx` is deliberately the orchestration and presentation center. Pure data rules live in `src/lib` and are tested with Node's built-in test runner.
 - `worker.js` only serves built assets through a Cloudflare Worker and adds security headers.
 - There is no router, global state library, server database, analytics client, or authentication layer.
-- The source-controlled app version is `0.13.8` in the current working tree.
+- The source-controlled app version is `0.15.0` in the current working tree.
 - An independent local design-test CLI uses signed-in Codex to rebuild a fixed sample with Gutenberg, then saves private comparison and tester reports. It has no hosted integration; see `docs/design-runner.md`.
 
 ## Where to look next
@@ -102,3 +102,4 @@ Release `dev` to `main` (`kit pr --release --base main`)
 - [Test inventory and manual verification matrix](docs/testing.md)
 - [Product history and superseded behavior](docs/product-history.md)
 - [Change/experiment records](docs/changes/README.md)
+- [License keys for uploaded themes](docs/demo-theme-licenses.md)

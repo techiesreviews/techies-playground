@@ -9,6 +9,7 @@ import { markPluginSelected } from './lib/plugin-preferences.js'
 import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
 import { createPackageUploadQueue, detectPackageType } from './lib/package-upload.js'
 import { selectUploadedPlugin } from './lib/checks.js'
+import { LICENSE_LIST_READ_ERROR, LICENSE_LIST_RETRY_ERROR, licenseListBlocksLaunch } from './lib/license-list.js'
 
 // Execute the actual App event handlers with state setters and storage in memory.
 // This tests orchestration (including the former persistence effect), without pretending to render JSX.
@@ -739,23 +740,6 @@ for (const type of ['plugin', 'theme']) {
   })
 }
 
-const LICENSE_LIST_READ_ERROR = source.match(/^const LICENSE_LIST_READ_ERROR = '([^']+)'/m)?.[1] || ''
-const LICENSE_LIST_RETRY_ERROR = source.match(/^const LICENSE_LIST_RETRY_ERROR = '([^']+)'/m)?.[1] || ''
-
-function extractLicenseLaunchCheck() {
-  const unavailableMatch = source.match(/^  const licenseListUnavailable = ([^\n]+)/m)
-  const blockMatch = source.match(/^  const keysBlockLaunch = ([^\n]+)/m)
-  assert.ok(unavailableMatch && blockMatch, 'licenseListUnavailable and keysBlockLaunch exist in App.jsx')
-  return Function(
-    'licenseStorage',
-    `const licenseRecords = licenseStorage.records
-     const licenseRecordsError = licenseStorage.error
-     const licenseListUnavailable = ${unavailableMatch[1]}
-     const keysBlockLaunch = ${blockMatch[1]}
-     return keysBlockLaunch`,
-  )
-}
-
 function licenseTab(listLicenseMetadata, initialRecords = null, timeoutMs = 10000) {
   const state = {
     records: initialRecords,
@@ -794,7 +778,6 @@ function licenseTab(listLicenseMetadata, initialRecords = null, timeoutMs = 1000
   }
   function createLaunchHandler() {
     const launchAbortRef = { current: null }
-    const keysBlockLaunch = extractLicenseLaunchCheck()
     const renderSnapshot = { records: state.records, error: state.error, loading: state.loading }
     const runtime = {
       ...recipes,
@@ -802,7 +785,7 @@ function licenseTab(listLicenseMetadata, initialRecords = null, timeoutMs = 1000
       licenseRecords: renderSnapshot.records,
       licenseRecordsError: renderSnapshot.error,
       licenseStorageRef,
-      keysBlockLaunch: (target, current = renderSnapshot) => keysBlockLaunch(current)(target),
+      keysBlockLaunch: (target, current = renderSnapshot) => licenseListBlocksLaunch(target, current),
       plugins: [{ id: 'sample-plugin', label: 'Sample Plugin' }],
       themes: [],
       resolveCheckPlugins: (recipe) => recipe,
@@ -832,7 +815,7 @@ function licenseTab(listLicenseMetadata, initialRecords = null, timeoutMs = 1000
 }
 
 test('TOOLS-438: initial license list read failure keeps null state, sets a clear error and blocks uploaded-plugin launch', async () => {
-  assert.ok(LICENSE_LIST_READ_ERROR, 'App.jsx defines LICENSE_LIST_READ_ERROR')
+  assert.ok(LICENSE_LIST_READ_ERROR, 'the license list module defines LICENSE_LIST_READ_ERROR')
   const session = licenseTab(async () => { throw new Error('IndexedDB unavailable') }, null)
   await session.refresh()
   assert.equal(session.state.records, null, 'initial read failure must keep licenseRecords as null, not []')
@@ -931,7 +914,6 @@ test('TOOLS-438: deferred saved-recipe Start refuses to launch when a license re
   }
   const makeLaunch = () => {
     const launchAbortRef = { current: null }
-    const keysBlockLaunch = extractLicenseLaunchCheck()
     const renderSnapshot = { ...committedState }
     const runtime = {
       ...recipes,
@@ -939,7 +921,7 @@ test('TOOLS-438: deferred saved-recipe Start refuses to launch when a license re
       licenseRecords: renderSnapshot.records,
       licenseRecordsError: renderSnapshot.error,
       licenseStorageRef,
-      keysBlockLaunch: (target, current = renderSnapshot) => keysBlockLaunch(current)(target),
+      keysBlockLaunch: (target, current = renderSnapshot) => licenseListBlocksLaunch(target, current),
       plugins: [{ id: 'sample-plugin', label: 'Sample Plugin' }],
       themes: [],
       resolveCheckPlugins: (recipe) => recipe,
@@ -1046,36 +1028,9 @@ test('TOOLS-438: out-of-order license list reads never let an older call overwri
   assert.equal(session.state.loading, false)
 })
 
-test('TOOLS-438: extracted App licenseListUnavailable and keysBlockLaunch enforce every state combination', () => {
-  const makeCheck = extractLicenseLaunchCheck()
-  const cases = [
-    [{ records: null, error: '', loading: false }, true],
-    [{ records: [], error: '', loading: true }, true],
-    [{ records: [], error: 'read failed', loading: false }, true],
-    [{ records: [], error: '', loading: false }, false],
-  ]
-  for (const [licenseStorage, expectedBlocked] of cases) {
-    const check = makeCheck(licenseStorage)
-    assert.equal(check({ plugins: [] }), false)
-    assert.equal(check({ plugins: ['a'] }), expectedBlocked)
-  }
-})
-
-test('TOOLS-438: keyCountsFor reports null saved count while unloaded and exact counts once loaded', () => {
-  const match = source.match(/^  const keyCountsFor = (\([\s\S]*?\n  \}\))/m)
-  assert.ok(match, 'keyCountsFor exists')
-  const runKeyCounts = (licenseRecords, savedIds = []) => Function(
-    'licenseRecords', 'savedKeyPackages', `return (${match[1]})`,
-  )(licenseRecords, new Set(savedIds))
-  const candidate = { plugins: ['sample-plugin', 'second-plugin'] }
-  assert.deepEqual(runKeyCounts(null)(candidate), { total: 2, saved: null })
-  assert.deepEqual(runKeyCounts([])(candidate), { total: 2, saved: 0 })
-  assert.deepEqual(runKeyCounts([{ pluginId: 'plugin:sample-plugin' }], ['plugin:sample-plugin'])(candidate), { total: 2, saved: 1 })
-})
-
 test('TOOLS-438: launcher gates only uploaded-plugin launches on license readiness and exposes accessible retry', () => {
   assert.doesNotMatch(source, /catch\(\(\)\s*=>\s*setLicenseRecords\(\[\]\)\)/)
-  assert.match(source, /const keysBlockLaunch = \(candidate, current = licenseStorage\) => Boolean\(candidate\?\.plugins\?\.length\) && licenseListUnavailable\(current\)/)
+  assert.match(source, /const keysBlockLaunch = \(candidate, current = licenseStorage\) => licenseListBlocksLaunch\(candidate, current\)/)
   assert.match(source, /starting=\{status\.running \|\| keysBlockLaunch\(record\.recipe\)\}/)
   assert.match(source, /disabled=\{status\.running \|\| keysBlockLaunch\(recipe\)\}/)
   assert.match(source, /launchReady=\{!keysBlockLaunch\(recipe\)\}/)
@@ -1126,12 +1081,11 @@ test('TOOLS-438: launch after refreshing a newly saved key requests vault unlock
   const fresh = [{ id: 'meta-1', pluginId: 'plugin:sample-plugin', name: 'Sample Plugin', createdAt: '2026-11-23T00:00:00.000Z' }]
   const session = licenseTab(async () => fresh, [])
   const launchAbortRef = { current: null }
-  const keysBlockLaunch = extractLicenseLaunchCheck()
   const runtime = {
     ...recipes,
     packagesWithSavedKeys: (records) => new Set((records || []).map((record) => record.pluginId)),
     licenseStorageRef: session.licenseStorageRef,
-    keysBlockLaunch: (target, current = session.licenseStorageRef.current) => keysBlockLaunch(current)(target),
+    keysBlockLaunch: (target, current = session.licenseStorageRef.current) => licenseListBlocksLaunch(target, current),
     plugins: [{ id: 'sample-plugin', label: 'Sample Plugin' }],
     themes: [],
     resolveCheckPlugins: (recipe) => recipe,
