@@ -11,6 +11,7 @@ import {
   pointWpCliAtHost,
   preparePlaygroundHost,
   removeCachedWebsitePages,
+  slimmedDirectories,
   withLauncherGuard,
   wpCliFromHostPlugin,
 } from './prepare-playground-host.mjs'
@@ -69,6 +70,24 @@ test('drops source maps, unoffered PHP and WordPress builds, demos, test fixture
     '.htaccess',
   ]) {
     assert.equal(isKept(file, { phpVersions: offered, offlineAssets: new Set() }), false, file)
+  }
+})
+
+test('keeps the newest six releases complete and slims the older ones, like beta', () => {
+  const built = ['wp-6.9', 'wp-7.2', 'wp-6.10', 'wp-7.0', 'wp-6.8', 'wp-7.1', 'wp-6.7', 'wp-6.6', 'wp-beta', 'wp-nightly', 'assets']
+  const slimmed = slimmedDirectories(built.map((directory) => `${directory}/file.css`))
+  assert.deepEqual([...slimmed], ['wp-beta', 'wp-6.7', 'wp-6.6'])
+  const options = { phpVersions: offered, offlineAssets: new Set(['/wp-6.6/wp-includes/images/offline.png']), slimmed }
+  for (const file of [
+    'assets/wp-6.6.tar-DIqobjh1.zst',
+    'wp-6.6/wordpress-static.zip',
+    'wp-6.6/wordpress-remote-asset-paths',
+    'wp-6.6/wp-includes/css/dashicons.min.css',
+    'wp-6.6/wp-includes/images/offline.png',
+    'wp-6.8/wp-includes/css/buttons.css',
+  ]) assert.equal(isKept(file, options), true, file)
+  for (const file of ['wp-6.6/readme.html', 'wp-6.7/wp-includes/css/buttons.css', 'wp-beta/wp-includes/css/buttons.css']) {
+    assert.equal(isKept(file, options), false, file)
   }
 })
 
@@ -301,6 +320,23 @@ async function listFiles(directory, prefix = '') {
   }
   return found.sort()
 }
+
+test('slims the releases older than the newest six in the prepared folder', async (t) => {
+  const { root, source, out } = await fixture()
+  t.after(() => rm(root, { recursive: true, force: true }))
+  for (const release of ['6.6', '6.7', '6.8', '6.9', '7.0', '7.2']) {
+    for (const name of ['wordpress-static.zip', 'wp-includes/a.css', 'wp-includes/a.min.css']) {
+      const file = path.join(source, `wp-${release}`, name)
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeFile(file, name)
+    }
+  }
+  const result = await preparePlaygroundHost({ source, out, launcherOrigins: ['https://play.techies.tools'], phpVersions: offered })
+  const files = await listFiles(out)
+  assert.deepEqual(files.filter((file) => file.startsWith('wp-6.6/')), ['wp-6.6/wordpress-static.zip', 'wp-6.6/wp-includes/a.min.css'])
+  assert.ok(files.includes('wp-6.7/wp-includes/a.css'))
+  assert.ok(result.wordpressDirectories.includes('wp-6.6'))
+})
 
 test('prepares a trimmed host folder and splits files above the per-file limit', async (t) => {
   const { root, source, out } = await fixture()
