@@ -153,6 +153,7 @@ const CHANGELOG_ENTRIES = [
     changes: [
       'Query Monitor 4.2 works again: WordPress no longer stops with an error on its admin pages.',
       'Playground is updated to 3.1.72.',
+      'On WordPress 6.3 to 6.6, some images can appear a moment after the first page loads.',
     ],
   },
   {
