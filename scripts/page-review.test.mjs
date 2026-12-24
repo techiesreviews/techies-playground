@@ -62,6 +62,23 @@ check('skips what nobody sees and the developer tools, and lists three examples 
   assert.equal(accessibility[0].message, '<input id="f1">\n<input id="f2">\n<input id="f3">\nand 2 more')
 })
 
+check('leaves out what a style or a WordPress class hides', async () => {
+  const { accessibility } = await review(html(`<h1>A</h1><div style="visibility:hidden"><input></div><div class="wrap hidden"><input></div><p class="hide-if-js"><button></button></p>
+    <input class="hidden-fees">`))
+  assert.deepEqual(accessibility.map((issue) => [issue.kind, issue.message]), [['Field without a label', '<input class="hidden-fees">']])
+})
+
+check('a page with thousands of fields is read quickly', async () => {
+  const fields = Array.from({ length: 5000 }, (_, n) => `<label for="f${n}">Field ${n}</label><input id="f${n}">`).join('')
+  const took = await page.evaluate((text) => {
+    const start = performance.now()
+    const { accessibility } = window.reviewPage(text, { home: 'https://site.example/' })
+    return { ms: performance.now() - start, found: accessibility.length }
+  }, html(`<h1>A</h1>${fields}`))
+  assert.equal(took.found, 0)
+  assert.ok(took.ms < 1500, `took ${Math.round(took.ms)} ms`)
+})
+
 check('an admin page needs no h1', async () => {
   assert.deepEqual((await review(html('<h2>Settings</h2>'), { admin: true })).accessibility, [])
 })
@@ -79,6 +96,18 @@ check('names each kind of security problem, by site and never with the address',
   assert.equal(security[2].message, 'Stripe secret key')
   assert.equal(security[3].message, 'cdn.example')
   assert.doesNotMatch(JSON.stringify(security), /SECRET|a1a1/)
+})
+
+check('the site’s own address over http counts when the site is on https', async () => {
+  const code = html('<h1>A</h1><script src="http://site.example/a.js"></script>')
+  assert.deepEqual(kinds((await review(code)).security), [['fail', 'Code loaded without encryption', 1]])
+  assert.deepEqual((await review(code, { home: 'http://site.example/' })).security, [], 'a site without https has no safer address to offer')
+})
+
+check('without the site’s address, no address is judged', async () => {
+  const page = html('<h1>A</h1><script src="https://site.example/a.js"></script><script src="http://site.example/b.js"></script><form method="post" action="https://site.example/x"></form>')
+  assert.deepEqual((await review(page, { home: '' })).security, [])
+  assert.deepEqual((await review(page, { home: '', admin: true })).security, [])
 })
 
 check('in the admin, a form that changes something needs a nonce', async () => {

@@ -442,7 +442,7 @@ export function ChecksPanel({ checks, run, gate, onRun, onClose, onOpenCheck, es
     verdictBox = VERDICT_BOX.wait
     verdictIcon = <span className="checks-delay-in inline-flex"><Spinner /></span>
     headline = 'Running checks…'
-    subline = <p className="mt-0.5 text-sm/5 text-neutral-600">{checks.map((check) => check.name).join(', then ')}, with the page’s code</p>
+    subline = <p className="mt-0.5 text-sm/5 text-neutral-600">{checks.map((check) => check.name).join(', then ')}, and the page’s code</p>
   } else if (verdict) {
     const Icon = STATUS_ICON[verdict.status]
     verdictBox = VERDICT_BOX[verdict.status]

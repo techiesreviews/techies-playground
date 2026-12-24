@@ -490,7 +490,7 @@ export function parseMeasurement(responseText) {
 }
 
 // The page's numbers, and what its own HTML shows (see page-review.js).
-const UNREAD = [{ status: 'warn', kind: 'Page could not be read', total: 1, message: 'Its code gave an error.', fix: 'Look at this page by hand.' }]
+const UNREAD = [{ status: 'warn', kind: 'Page could not be read', total: 0, message: 'The Playground could not read this page’s code. That says nothing about the page itself.', fix: 'Look at this page by hand.' }]
 
 export async function measurePage(client, currentPath, { review = reviewPage } = {}) {
   const response = await client.request({ url: measurePath(currentPath), method: 'GET' })
@@ -666,11 +666,12 @@ const REVIEW_SOURCE = {
 
 function reviewCheck(id, name, issues) {
   const total = issues.reduce((sum, entry) => sum + entry.total, 0)
+  const unread = issues.length > 0 && total === 0
   return {
-    id, tool: 'playground', name, source: REVIEW_SOURCE[id], value: String(total),
+    id, tool: 'playground', name, source: REVIEW_SOURCE[id], value: unread ? '–' : String(total),
     status: issues.some((entry) => entry.status === 'fail') ? 'fail' : issues.length ? 'warn' : 'pass',
-    details: total ? `${plural(total, 'problem')} in this page’s code.` : 'No problem found in this page’s code.',
-    found: foundList('Found on this page', total, issues.map((entry) => ({
+    details: unread ? 'Not checked: the Playground could not read this page’s code.' : total ? `${plural(total, 'problem')} in this page’s code.` : 'No problem found in this page’s code.',
+    found: foundList('Found on this page', unread ? undefined : total, issues.map((entry) => ({
       status: entry.status, kind: entry.kind, message: entry.message, where: entry.fix, count: entry.total > 1 ? `${entry.total}×` : undefined,
     }))),
   }
