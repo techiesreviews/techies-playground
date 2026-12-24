@@ -146,6 +146,16 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.15.1',
+    date: 'December 24, 2026',
+    title: 'WordPress Playground 3.1.72',
+    summary: 'Playground runs on its newest release, and Query Monitor works again.',
+    changes: [
+      'Query Monitor 4.2 works again: WordPress no longer stops with an error on its admin pages.',
+      'Playground is updated to 3.1.72.',
+    ],
+  },
+  {
     version: '0.15.0',
     date: 'December 24, 2026',
     title: 'Check accessibility and security',
