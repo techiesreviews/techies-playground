@@ -146,6 +146,17 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.16.0',
+    date: 'December 24, 2026',
+    title: 'WordPress 7.2 support',
+    summary: 'The latest stable WordPress release is ready to launch.',
+    changes: [
+      'Latest stable now resolves to WordPress 7.2.',
+      'WordPress 7.2 is available when the version API is offline.',
+      'The pinned release list was synchronized automatically from WordPress.org.',
+    ],
+  },
+  {
     version: '0.15.1',
     date: 'December 24, 2026',
     title: 'WordPress Playground 3.1.72',

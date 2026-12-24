@@ -17,6 +17,8 @@ test('boots the launcher’s own setup with WP-CLI, then reports from inside Wor
   // The launcher's own steps (such as its Freemius mu-plugin) run first.
   assert.ok(blueprint.steps.some((step) => step.step === 'writeFile' && step.path.includes('mu-plugins/techies-freemius.php')))
 
+  assert.ok(blueprint.steps.some((step) => step.step === 'installPlugin' && JSON.stringify(step).includes('query-monitor')))
+
   const [wpCli, report] = blueprint.steps.slice(-2)
   assert.deepEqual(wpCli, { step: 'wp-cli', command: `wp option update blogname "${BOOT_TITLE}"` })
   assert.equal(report.step, 'runPHP')
@@ -37,7 +39,7 @@ test('runs the CLI of the pinned release with the setup’s PHP and WordPress ve
 })
 
 test('passes only a WordPress that runs the asked PHP and took the WP-CLI change', () => {
-  const good = { wordpress: '7.1', php: '8.3.30', blogname: BOOT_TITLE, muPlugins: ['techies-freemius.php'] }
+  const good = { wordpress: '7.1', php: '8.3.30', blogname: BOOT_TITLE, muPlugins: ['techies-freemius.php'], queryMonitor: true, brokenAdminCallbacks: [] }
   assert.deepEqual(checkBootResult(good, { php: '8.3' }), [])
   assert.deepEqual(checkBootResult({ ...good, php: '8.2.1', blogname: 'My WordPress Website', wordpress: '' }, { php: '8.3' }), [
     'WordPress reported no version.',
@@ -45,5 +47,8 @@ test('passes only a WordPress that runs the asked PHP and took the WP-CLI change
     'WP-CLI did not change the site title (found "My WordPress Website").',
   ])
   assert.deepEqual(checkBootResult({ ...good, muPlugins: [] }, { php: '8.3' }), ['The launcher’s mu-plugin is missing.'])
+  assert.deepEqual(checkBootResult({ ...good, queryMonitor: false }, { php: '8.3' }), ['Query Monitor did not start.'])
+  assert.deepEqual(checkBootResult({ ...good, brokenAdminCallbacks: ['all_admin_notices: QM_PHP::vendor_nope'] }, { php: '8.3' }), ['WordPress admin pages would stop on: all_admin_notices: QM_PHP::vendor_nope.'])
+  assert.deepEqual(checkBootResult({ ...good, brokenAdminCallbacks: undefined }, { php: '8.3' }), ['WordPress admin pages would stop on: an unread list.'])
   assert.deepEqual(checkBootResult(null, { php: '8.3' }), ['WordPress wrote no boot result.'])
 })

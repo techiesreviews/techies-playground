@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Boots the pinned WordPress Playground release once, in Node, with the launcher's own
-// default setup plus WP-CLI, and checks the answer WordPress writes from inside the site.
+// default setup plus WP-CLI and Query Monitor, and checks the answer WordPress writes from
+// inside the site. Playground starts Query Monitor early with code of its own, so a new
+// version of either one can stop every admin page (2026-12-24-playground-3-1-72-query-monitor.md).
 // It uses @wp-playground/cli at the same version as the launcher's Playground packages,
 // so it runs the PHP builds and Blueprint steps of the release under test.
 //
@@ -15,19 +17,30 @@ import { getPinnedPlaygroundVersion } from './sync-playground-release.mjs'
 
 export const BOOT_TITLE = 'Playground boot test'
 export const BOOT_RESULT_DIRECTORY = '/boot-result'
+const QUERY_MONITOR = 'query-monitor'
 const LAUNCHER_MU_PLUGIN = 'techies-freemius.php'
 // A first boot downloads PHP and WordPress; the CLI install alone takes a few minutes.
 const BOOT_TIMEOUT_MS = 15 * 60 * 1000
 
 export function buildBootTestBlueprint(recipe = DEFAULT_RECIPE) {
-  const blueprint = buildPlaygroundBlueprint({ ...recipe, wpCli: true }, { includeOneTimeSetup: true })
+  const blueprint = buildPlaygroundBlueprint({ ...recipe, wpCli: true, repositoryPlugins: [...recipe.repositoryPlugins, QUERY_MONITOR] }, { includeOneTimeSetup: true })
   const report = `<?php
 require_once '/wordpress/wp-load.php';
+$broken = [];
+foreach (['admin_notices', 'all_admin_notices'] as $hook) {
+  foreach (($GLOBALS['wp_filter'][$hook] ?? null)?->callbacks ?? [] as $callbacks) {
+    foreach ($callbacks as $callback) {
+      if (!is_callable($callback['function'], false, $name)) $broken[] = "$hook: $name";
+    }
+  }
+}
 file_put_contents('${BOOT_RESULT_DIRECTORY}/result.json', json_encode([
   'wordpress' => get_bloginfo('version'),
   'php' => PHP_VERSION,
   'blogname' => get_option('blogname'),
   'muPlugins' => array_keys(get_mu_plugins()),
+  'queryMonitor' => class_exists('QueryMonitor'),
+  'brokenAdminCallbacks' => $broken,
 ]));
 `
   return {
@@ -59,6 +72,8 @@ export function checkBootResult(result, { php }) {
   if (result.php !== php && !String(result.php).startsWith(`${php}.`)) problems.push(`PHP ${result.php} ran instead of ${php}.`)
   if (result.blogname !== BOOT_TITLE) problems.push(`WP-CLI did not change the site title (found "${result.blogname}").`)
   if (!result.muPlugins?.includes(LAUNCHER_MU_PLUGIN)) problems.push('The launcher’s mu-plugin is missing.')
+  if (!result.queryMonitor) problems.push('Query Monitor did not start.')
+  if (result.brokenAdminCallbacks?.length !== 0) problems.push(`WordPress admin pages would stop on: ${result.brokenAdminCallbacks?.join(', ') || 'an unread list'}.`)
   return problems
 }
 
@@ -95,7 +110,7 @@ async function main() {
     const result = await readResult(path.join(resultDirectory, 'result.json'))
     const problems = checkBootResult(result, { php })
     if (problems.length) throw new Error(`Playground ${version} boot test failed: ${problems.join(' ')}`)
-    console.log(`Playground ${version} booted WordPress ${result.wordpress} on PHP ${result.php}; WP-CLI and the launcher's mu-plugin work.`)
+    console.log(`Playground ${version} booted WordPress ${result.wordpress} on PHP ${result.php}; WP-CLI, the launcher's mu-plugin and Query Monitor work.`)
   } finally {
     await rm(workDirectory, { recursive: true, force: true })
   }
