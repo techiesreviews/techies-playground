@@ -325,7 +325,7 @@ test('slims the releases older than the newest six in the prepared folder', asyn
   const { root, source, out } = await fixture()
   t.after(() => rm(root, { recursive: true, force: true }))
   for (const release of ['6.6', '6.7', '6.8', '6.9', '7.0', '7.2']) {
-    for (const name of ['wordpress-static.zip', 'wp-includes/a.css', 'wp-includes/a.min.css']) {
+    for (const name of ['wordpress-static.zip', 'wordpress-remote-asset-paths', 'wp-includes/a.css', 'wp-includes/a.min.css']) {
       const file = path.join(source, `wp-${release}`, name)
       await mkdir(path.dirname(file), { recursive: true })
       await writeFile(file, name)
@@ -333,7 +333,7 @@ test('slims the releases older than the newest six in the prepared folder', asyn
   }
   const result = await preparePlaygroundHost({ source, out, launcherOrigins: ['https://play.techies.tools'], phpVersions: offered })
   const files = await listFiles(out)
-  assert.deepEqual(files.filter((file) => file.startsWith('wp-6.6/')), ['wp-6.6/wordpress-static.zip', 'wp-6.6/wp-includes/a.min.css'])
+  assert.deepEqual(files.filter((file) => file.startsWith('wp-6.6/')), ['wp-6.6/wordpress-remote-asset-paths', 'wp-6.6/wordpress-static.zip', 'wp-6.6/wp-includes/a.min.css'])
   assert.ok(files.includes('wp-6.7/wp-includes/a.css'))
   assert.ok(result.wordpressDirectories.includes('wp-6.6'))
 })
