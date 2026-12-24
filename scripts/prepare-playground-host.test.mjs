@@ -77,6 +77,7 @@ test('keeps the newest six releases complete and slims the older ones, like beta
   const built = ['wp-6.9', 'wp-7.2', 'wp-6.10', 'wp-7.0', 'wp-6.8', 'wp-7.1', 'wp-6.7', 'wp-6.6', 'wp-beta', 'wp-nightly', 'assets']
   const slimmed = slimmedDirectories(built.map((directory) => `${directory}/file.css`))
   assert.deepEqual([...slimmed], ['wp-beta', 'wp-6.7', 'wp-6.6'])
+  assert.deepEqual([...slimmedDirectories(['wp-7.2/a', 'wp-7.1/a', 'wp-beta/a'])], ['wp-beta'])
   const options = { phpVersions: offered, offlineAssets: new Set(['/wp-6.6/wp-includes/images/offline.png']), slimmed }
   for (const file of [
     'assets/wp-6.6.tar-DIqobjh1.zst',
