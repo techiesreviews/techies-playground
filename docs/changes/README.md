@@ -154,3 +154,4 @@ Prefer, in order:
 - [2026-12-24-playground-host-slim-older-releases.md](2026-12-24-playground-host-slim-older-releases.md) — the Playground host keeps the newest six WordPress releases complete and slims the older ones like beta, so 3.1.72 fits Cloudflare's 20,000 files; extends the 2026-11-14 beta rule (IDEA-38).
 - [2026-12-24-playground-3-1-72-query-monitor.md](2026-12-24-playground-3-1-72-query-monitor.md) — Playground 3.1.72 (app 0.15.1), because Query Monitor 4.2 stopped every admin page on 3.1.65.
 - [2026-12-27-remove-setup-hints.md](2026-12-27-remove-setup-hints.md) covers shorter setup forms and the license count at launch.
+- [2026-12-27-setup-safety.md](2026-12-27-setup-safety.md) covers ZIP privacy, preview tab safety and the debug log choice.

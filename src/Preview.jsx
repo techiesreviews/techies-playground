@@ -31,7 +31,7 @@ export default function Preview() {
 
   return <main className="flex h-dvh flex-col bg-white text-slate-900">
     <div className="border-b border-slate-200 px-4 py-1 text-sm">
-      <strong>WordPress preview</strong>
+      <strong>WordPress preview</strong> · Keep the original Playground tab open while using this preview.
     </div>
     {!preview ? <p className="p-6">This preview link is invalid. Open a new preview from your running Playground.</p>
       : state === 'connecting' ? <p className="p-6" role="status">Connecting to your running Playground…</p>
