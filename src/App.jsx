@@ -152,7 +152,7 @@ const CHANGELOG_ENTRIES = [
     summary: 'Setup fields and empty lists now show fewer instructions.',
     changes: [
       'Removed tips from settings, recipes, package searches and checks.',
-      'Kept privacy notices, warnings and license status.',
+      'Shortened the preview banner and introduction. Checks now show the license count at launch.',
     ],
   },
   {
@@ -2565,7 +2565,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
         <div className="upload-box fixed inset-0 z-[1000] grid place-items-center bg-neutral-950/40 p-6 backdrop-blur-sm">
           <div className="pointer-events-none grid w-full max-w-xl justify-items-center gap-3 rounded-2xl border-2 border-dashed border-teal-600 bg-white p-10 text-center shadow-xl" role="status">
             <ArrowUpTrayIcon className="size-10 text-teal-700" aria-hidden="true" />
-            <h2 className="text-2xl font-semibold">Add plugin & theme ZIPs</h2>
+            <h2 className="text-2xl font-semibold">Drop plugin & theme ZIPs</h2>
           </div>
         </div>
       )}
@@ -2679,8 +2679,8 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                     <fieldset className="grid min-w-0 grid-cols-1 gap-4 border-t border-amber-900/15 bg-amber-50/60 p-4">
                       <legend className="px-1 text-base/7 font-semibold text-amber-950 sm:text-sm/6">External setup</legend>
                       <p className="max-w-[70ch] text-pretty text-base/7 text-amber-900 sm:text-sm/6">These URLs download content or code into Playground. Use only public sources you trust. Do not include passwords, tokens or signatures. Recognized credential parameters are rejected; invalid drafts are not saved.</p>
-                      <TextField id="wxr-url" type="url" label="WXR content URL" value={recipe.wxrUrl} onChange={(event) => updateRecipe({ wxrUrl: event.target.value })} placeholder="https://example.com/content.xml" />
-                      <TextField id="php-extension-manifest" type="url" label="PHP extension manifest" value={recipe.phpExtensionManifestUrl} onChange={(event) => updateRecipe({ phpExtensionManifestUrl: event.target.value })} placeholder="https://example.com/manifest.json" />
+                      <TextField id="wxr-url" type="url" label="WXR content URL" value={recipe.wxrUrl} onChange={(event) => updateRecipe({ wxrUrl: event.target.value })} />
+                      <TextField id="php-extension-manifest" type="url" label="PHP extension manifest" value={recipe.phpExtensionManifestUrl} onChange={(event) => updateRecipe({ phpExtensionManifestUrl: event.target.value })} />
                     </fieldset>
                   </div>
                 </details>

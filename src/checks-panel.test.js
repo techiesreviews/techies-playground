@@ -66,8 +66,8 @@ test('a check that is open stays open when the page changes, and a failed run go
 })
 
 test('while licenses wait, the panel shows the active count', () => {
-  assert.match(checksPanel, /Licenses pending/)
-  assert.ok(checksPanel.includes('{gate.active} of {gate.total} active'))
+  assert.match(checksPanel, /Licenses active at launch/)
+  assert.ok(checksPanel.includes('{gate.active} of {gate.total}'))
 })
 
 test('the i closes on a click inside WordPress, as the Updates note does', () => {
