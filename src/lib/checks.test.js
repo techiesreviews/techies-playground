@@ -7,7 +7,7 @@ const recipe = (patch = {}) => ({ ...DEFAULT_RECIPE, ...patch })
 
 test('offers Query Monitor and Code Profiler as checks', () => {
   assert.deepEqual(CHECKS.map((check) => check.id), ['query-monitor', 'code-profiler'])
-  for (const check of CHECKS) assert.ok(check.name && check.summary)
+  for (const check of CHECKS) assert.ok(check.name)
 })
 
 test('a check is in the setup only when its plugin is, free from WordPress.org or uploaded', () => {

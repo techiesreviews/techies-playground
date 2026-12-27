@@ -194,15 +194,12 @@ test('at 320 px with 200% text the launcher has no 20 rem body minimum or unwrap
   const radioFn = app.slice(app.indexOf('function Radio('), app.indexOf('function GitHubStarButton('))
   assert.match(radioFn, /<span className="min-w-0 \[overflow-wrap:anywhere\]">/)
 
-  // Advanced settings summary uses a two-column grid so the arrow stays on the title line and
-  // flush right at every width, with the description on its own row until @lg (32 rem).
+  // The arrow stays beside the title at every width.
   const detailsStart = app.indexOf('<details open={Boolean(recipe.wxrUrl')
   const summaryBlock = app.slice(detailsStart, app.indexOf('</summary>', detailsStart))
-  assert.match(summaryBlock, /(?:^|[\s"])@container\b/)
-  assert.match(summaryBlock, /<summary className="[^"]*\bgrid\b[^"]*\bgrid-cols-\[minmax\(0,1fr\)_auto\][^"]*@lg:grid-cols-\[minmax\(0,1fr\)_auto_auto\]/)
-  assert.match(summaryBlock, /col-span-full row-start-2[^"]*@lg:col-span-1 @lg:col-start-2 @lg:row-start-1/)
-  assert.match(summaryBlock, /<ChevronDownIcon className="[^"]*\bcol-start-2 row-start-1\b[^"]*@lg:col-start-3/)
-  assert.doesNotMatch(summaryBlock, /@max-\[20rem\]:/, 'does not leave common phone widths (360–430 px) with a misplaced arrow')
+  assert.ok(summaryBlock.includes('grid-cols-[minmax(0,1fr)_auto]'))
+  assert.match(summaryBlock, /<ChevronDownIcon className="col-start-2 row-start-1/)
+  assert.doesNotMatch(summaryBlock, /Site, storage|@lg:col-start-3/)
 
   // LaunchSummary values start from zero width (flex-1) with an 8 rem floor, so long plugin lists
   // stay beside their label at normal text and only wrap on narrow enlarged-text views.
@@ -212,4 +209,12 @@ test('at 320 px with 200% text the launcher has no 20 rem body minimum or unwrap
   for (const [, cls] of dds) {
     assert.match(cls, /\bflex-1 min-w-\[min\(100%,8rem\)\](?:\s|$)/)
   }
+})
+
+test('setup controls and empty lists omit coaching but keep privacy and safety notices', () => {
+  const launcher = app.slice(app.indexOf('function TextField('))
+  assert.doesNotMatch(launcher, /description="|Choose plugins, name|Successful launches appear|A check shows up|one-click reuse|Drop as many/)
+  assert.match(launcher, /Recipes never contain license keys/)
+  assert.match(launcher, /Do not include passwords/)
+  assert.doesNotMatch(checksPanel, /Checks the page open|Activate them in WordPress/)
 })

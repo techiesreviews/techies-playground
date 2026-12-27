@@ -9,14 +9,12 @@ export const CHECKS = Object.freeze([
   Object.freeze({
     id: 'query-monitor',
     name: 'Query Monitor',
-    summary: 'Database queries, PHP errors and memory.',
     slug: 'query-monitor',
     packageIds: Object.freeze(['query-monitor', 'query-monitor-pro']),
   }),
   Object.freeze({
     id: 'code-profiler',
     name: 'Code Profiler',
-    summary: 'Which plugin slows the site, plugin by plugin.',
     slug: 'code-profiler',
     packageIds: Object.freeze(['code-profiler', 'code-profiler-pro']),
   }),

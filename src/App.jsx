@@ -146,6 +146,16 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.16.1',
+    date: 'December 27, 2026',
+    title: 'Shorter setup forms',
+    summary: 'Setup fields and empty lists now show fewer instructions.',
+    changes: [
+      'Removed tips from settings, recipes, package searches and checks.',
+      'Kept privacy notices, warnings and license status.',
+    ],
+  },
+  {
     version: '0.16.0',
     date: 'December 24, 2026',
     title: 'WordPress 7.2 support',
@@ -644,7 +654,7 @@ function rememberPersistedSite(id) {
   localStorage.setItem(PERSISTED_SITES_KEY, JSON.stringify([...sites]))
 }
 
-function TextField({ id, label, value, onChange, type = 'text', placeholder = '', description = '' }) {
+function TextField({ id, label, value, onChange, type = 'text' }) {
   return (
     <label htmlFor={id} className="grid min-w-0 grid-cols-1 gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
       {label}
@@ -654,10 +664,8 @@ function TextField({ id, label, value, onChange, type = 'text', placeholder = ''
         type={type}
         value={value}
         onChange={onChange}
-        placeholder={placeholder}
         className="min-w-0 w-full rounded-lg bg-white px-3 py-2.5 text-base/7 font-normal text-neutral-900 ring-1 ring-neutral-950/10 outline-none placeholder:text-neutral-400 focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6"
       />
-      {description && <span className="font-normal text-neutral-500">{description}</span>}
     </label>
   )
 }
@@ -1321,10 +1329,6 @@ function LaunchSummary({ recipe, selectedPackageLabel, selectedPluginLabels, key
           <LockClosedIcon className="size-4 h-lh shrink-0 fill-teal-700" />
           <p className="text-pretty text-neutral-600"><span className="font-medium text-neutral-900">License-safe.</span> Recipes never contain license keys.</p>
         </div>
-        <div className="flex items-start gap-2">
-          <CheckCircleIcon className="size-4 h-lh shrink-0 fill-teal-700" />
-          <p className="text-pretty text-neutral-600"><span className="font-medium text-neutral-900">Official runtime.</span> WordPress starts on the Playground stack.</p>
-        </div>
       </div>
     </aside>
   )
@@ -1790,7 +1794,7 @@ export default function App() {
       if (inOpenSite && uploadLaunchId === launchIdRef.current) {
         failures.push(...installFailures)
         const messages = [...failures, ...problems]
-        setLiveUpload({ state: liveUploadOutcome({ failures, problems, hasClient: Boolean(uploadClient), pluginCount }), message: messages.length ? messages.join(' ') : `${summary}${!uploadClient ? ' Start the setup again to apply these packages.' : themeCount ? ' Start the setup again to apply the theme.' : ''}` })
+        setLiveUpload({ state: liveUploadOutcome({ failures, problems, hasClient: Boolean(uploadClient), pluginCount }), message: messages.length ? messages.join(' ') : `${summary}${!uploadClient ? ' Packages pending until next launch.' : themeCount ? ' Theme pending until next launch.' : ''}` })
       }
     } catch (caught) {
       if (uploadLaunchId !== launchIdRef.current) return
@@ -2509,7 +2513,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
         setPluginUpdates({ state: 'skipped' })
       }
 
-      setStatus({ running: true, step: 4, message: `Ready on WordPress ${launchedWordPressVersion}. Activate licenses inside WordPress when needed.` })
+      setStatus({ running: true, step: 4, message: `Ready on WordPress ${launchedWordPressVersion}.` })
       await client.goTo(launchedRecipe.landingPage)
       if (launchId !== launchIdRef.current) return
       const historyRecipe = launchedRecipe.wordpress === 'latest'
@@ -2561,8 +2565,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
         <div className="upload-box fixed inset-0 z-[1000] grid place-items-center bg-neutral-950/40 p-6 backdrop-blur-sm">
           <div className="pointer-events-none grid w-full max-w-xl justify-items-center gap-3 rounded-2xl border-2 border-dashed border-teal-600 bg-white p-10 text-center shadow-xl" role="status">
             <ArrowUpTrayIcon className="size-10 text-teal-700" aria-hidden="true" />
-            <h2 className="text-2xl font-semibold">Drop plugin & theme ZIPs anywhere</h2>
-            <p className="text-neutral-600">Drop as many as you need. We’ll put each package in the right place, privately in this browser.</p>
+            <h2 className="text-2xl font-semibold">Add plugin & theme ZIPs</h2>
           </div>
         </div>
       )}
@@ -2580,7 +2583,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
               <p className="font-mono text-base/7 tracking-wide text-teal-700 sm:text-sm/6">PRIVATE, IN-BROWSER PLAYGROUND</p>
               <h1 className="max-w-[24ch] text-4xl font-semibold tracking-tight text-balance hyphens-auto [overflow-wrap:anywhere] sm:text-5xl">Test premium WordPress tools with ease</h1>
               <p className="max-w-[48ch] text-pretty text-lg text-neutral-600">
-                Test your premium plugins and themes on the official WordPress Playground stack. Everything runs privately in your browser, with your packages and licenses kept under your control.
+                Everything runs privately in your browser, with your packages and licenses kept under your control.
               </p>
             </div>
 
@@ -2617,16 +2620,14 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                         checked={recipe.storage === 'browser'}
                         onChange={(event) => updateRecipe({ storage: event.target.checked ? 'browser' : 'temporary' })}
                         label="Save playground in browser"
-                        description="Resume this site after closing or refreshing the page."
                       />
                     </div>
                   </div>
                 </div>
-                <details open={Boolean(recipe.wxrUrl || recipe.phpExtensionManifestUrl)} className="group @container mt-5 rounded-xl bg-white ring-1 ring-neutral-950/10 open:shadow-sm">
-                  <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-4 py-3 text-base/7 font-medium text-neutral-900 outline-none marker:hidden hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 @lg:grid-cols-[minmax(0,1fr)_auto_auto] sm:text-sm/6 [&::-webkit-details-marker]:hidden">
+                <details open={Boolean(recipe.wxrUrl || recipe.phpExtensionManifestUrl)} className="group mt-5 rounded-xl bg-white ring-1 ring-neutral-950/10 open:shadow-sm">
+                  <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-4 py-3 text-base/7 font-medium text-neutral-900 outline-none marker:hidden hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 sm:text-sm/6 [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0 hyphens-auto [overflow-wrap:anywhere]">Advanced settings</span>
-                    <span className="col-span-full row-start-2 min-w-0 font-normal text-neutral-500 [overflow-wrap:anywhere] @lg:col-span-1 @lg:col-start-2 @lg:row-start-1">Site, storage, debugging, and imports</span>
-                    <ChevronDownIcon className="col-start-2 row-start-1 size-4 shrink-0 fill-neutral-500 transition-transform duration-200 group-open:rotate-180 @lg:col-start-3" />
+                    <ChevronDownIcon className="col-start-2 row-start-1 size-4 shrink-0 fill-neutral-500 transition-transform duration-200 group-open:rotate-180" />
                   </summary>
                   <div className="grid grid-cols-1 gap-6 border-t border-neutral-950/10 p-4">
                     <fieldset className="grid min-w-0 grid-cols-1 gap-4">
@@ -2648,7 +2649,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                           <option value="/">Site front page</option>
                         </Select>
                         <TextField id="site-title" label="Site title" value={recipe.siteTitle} onChange={(event) => updateRecipe({ siteTitle: event.target.value })} />
-                        <TextField id="site-tagline" label="Tagline" value={recipe.tagline} onChange={(event) => updateRecipe({ tagline: event.target.value })} placeholder="Optional" />
+                        <TextField id="site-tagline" label="Tagline" value={recipe.tagline} onChange={(event) => updateRecipe({ tagline: event.target.value })} />
                         <Select id="permalink-structure" label="Permalinks" value={recipe.permalinkStructure} onChange={(event) => updateRecipe({ permalinkStructure: event.target.value })}>
                           <option value="/%postname%/">Post name</option>
                           <option value="/%year%/%monthnum%/%postname%/">Month and name</option>
@@ -2664,23 +2665,22 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                         checked={recipe.networking}
                         onChange={(event) => updateRecipe({ networking: event.target.checked })}
                         label="Allow outbound networking"
-                        description="Usually required when a plugin or theme contacts its license server."
                       />
-                      <Checkbox id="multisite" checked={recipe.multisite} onChange={(event) => updateRecipe({ multisite: event.target.checked })} label="Enable Multisite" description="Configured when a new site is created." />
-                      <Checkbox id="intl" checked={recipe.intl} onChange={(event) => updateRecipe({ intl: event.target.checked })} label="Enable PHP Intl" description="Adds locale-aware PHP formatting support." />
-                      <Checkbox id="wp-cli" checked={recipe.wpCli} onChange={(event) => updateRecipe({ wpCli: event.target.checked })} label="Load WP-CLI" description="Makes WP-CLI available to Playground automation." />
-                      <Checkbox id="wp-debug" checked={recipe.debug} onChange={(event) => updateRecipe({ debug: event.target.checked })} label="WordPress debug mode" description="Displays PHP and WordPress development errors." />
+                      <Checkbox id="multisite" checked={recipe.multisite} onChange={(event) => updateRecipe({ multisite: event.target.checked })} label="Enable Multisite" />
+                      <Checkbox id="intl" checked={recipe.intl} onChange={(event) => updateRecipe({ intl: event.target.checked })} label="Enable PHP Intl" />
+                      <Checkbox id="wp-cli" checked={recipe.wpCli} onChange={(event) => updateRecipe({ wpCli: event.target.checked })} label="Load WP-CLI" />
+                      <Checkbox id="wp-debug" checked={recipe.debug} onChange={(event) => updateRecipe({ debug: event.target.checked })} label="WordPress debug mode" />
                       <div className="grid grid-cols-1 gap-3 pl-7">
-                        <Checkbox id="wp-debug-log" checked={recipe.debugLog} onChange={(event) => updateRecipe({ debugLog: event.target.checked })} label="Write debug.log" description="Only active while debug mode is enabled." />
-                        <Checkbox id="script-debug" checked={recipe.scriptDebug} onChange={(event) => updateRecipe({ scriptDebug: event.target.checked })} label="Use development scripts" description="Loads unminified WordPress CSS and JavaScript where available." />
+                        <Checkbox id="wp-debug-log" checked={recipe.debugLog} onChange={(event) => updateRecipe({ debugLog: event.target.checked })} label="Write debug.log" />
+                        <Checkbox id="script-debug" checked={recipe.scriptDebug} onChange={(event) => updateRecipe({ scriptDebug: event.target.checked })} label="Use development scripts" />
                       </div>
                     </fieldset>
 
                     <fieldset className="grid min-w-0 grid-cols-1 gap-4 border-t border-amber-900/15 bg-amber-50/60 p-4">
                       <legend className="px-1 text-base/7 font-semibold text-amber-950 sm:text-sm/6">External setup</legend>
                       <p className="max-w-[70ch] text-pretty text-base/7 text-amber-900 sm:text-sm/6">These URLs download content or code into Playground. Use only public sources you trust. Do not include passwords, tokens or signatures. Recognized credential parameters are rejected; invalid drafts are not saved.</p>
-                      <TextField id="wxr-url" type="url" label="WXR content URL" value={recipe.wxrUrl} onChange={(event) => updateRecipe({ wxrUrl: event.target.value })} placeholder="https://example.com/content.xml" description="Imported once when a new site is created. Requires networking." />
-                      <TextField id="php-extension-manifest" type="url" label="PHP extension manifest" value={recipe.phpExtensionManifestUrl} onChange={(event) => updateRecipe({ phpExtensionManifestUrl: event.target.value })} placeholder="https://example.com/manifest.json" description="Advanced PHP-Wasm extension loaded before WordPress starts." />
+                      <TextField id="wxr-url" type="url" label="WXR content URL" value={recipe.wxrUrl} onChange={(event) => updateRecipe({ wxrUrl: event.target.value })} placeholder="https://example.com/content.xml" />
+                      <TextField id="php-extension-manifest" type="url" label="PHP extension manifest" value={recipe.phpExtensionManifestUrl} onChange={(event) => updateRecipe({ phpExtensionManifestUrl: event.target.value })} placeholder="https://example.com/manifest.json" />
                     </fieldset>
                   </div>
                 </details>
@@ -2689,7 +2689,6 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
               <section aria-labelledby="plugins-heading" className="border-t border-neutral-950/10 pt-6">
                 <div>
                   <h2 id="plugins-heading" className="text-xl font-semibold text-balance">2. Choose a setup</h2>
-                  <p className="max-w-[56ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Start with a saved recipe, restore a past spin-up, or search uploaded and WordPress.org packages together.</p>
                 </div>
 
                 <div role="tablist" aria-label="Setup source" className="flex max-w-full gap-1 overflow-x-auto border-b border-neutral-950/10 pt-5">
@@ -2777,7 +2776,6 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                     ) : (
                       <div className="rounded-[min(1vw,var(--radius-xl))] bg-neutral-100 p-5">
                         <p className="text-pretty text-base/7 font-medium text-neutral-900 sm:text-sm/6">No saved recipes yet.</p>
-                        <p className="max-w-[56ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Choose plugins, name the setup, then save it for one-click reuse.</p>
                         <button
                           type="button"
                           onClick={() => setSelectionMode('plugins')}
@@ -2809,17 +2807,15 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                     ) : (
                       <div className="rounded-[min(1vw,var(--radius-xl))] bg-neutral-100 p-5">
                         <p className="text-pretty text-base/7 font-medium text-neutral-900 sm:text-sm/6">No past spin-ups yet.</p>
-                        <p className="max-w-[56ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Successful launches appear here. Browser-saved rows can resume the site; temporary rows only restore the setup. The latest 30 records stay in this browser.</p>
                       </div>
                     )}
                   </div>
                 ) : selectionMode === 'themes' ? (
                   <div className="pt-5">
                     <div className="grid gap-4">
-                      <p className="max-w-[62ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Choose one uploaded premium theme or search the official WordPress.org directory. Uploaded packages always appear first.</p>
                       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
                         <div className="relative min-w-0 flex-1">
-                          <label htmlFor="theme-search" className="sr-only">Search uploaded and WordPress.org themes</label>
+                          <label htmlFor="theme-search" className="sr-only">Search themes</label>
                           <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-4 shrink-0 -translate-y-1/2 fill-neutral-400" />
                           <input
                             id="theme-search"
@@ -2827,7 +2823,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                             type="search"
                             value={themeSearch}
                             onChange={(event) => setThemeSearch(event.target.value)}
-                            placeholder="Search uploaded and WordPress.org themes"
+                            placeholder="Search themes"
                             autoComplete="off"
                             className="w-full rounded-lg bg-white py-2.5 pr-3 pl-9 text-base/7 text-neutral-900 ring-1 ring-neutral-950/10 outline-none placeholder:text-neutral-500 focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6"
                           />
@@ -2855,7 +2851,6 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                             checked={!recipe.theme && !recipe.repositoryTheme}
                             onChange={() => chooseTheme('')}
                             label="WordPress default theme"
-                            description="Do not install or activate another theme"
                           />
                         </div>
                         {visibleThemes.length ? (
@@ -2929,10 +2924,9 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                 ) : (
                   <div className="pt-5">
                     <div className="grid gap-4">
-                      <p className="max-w-[62ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Browse featured WordPress.org plugins, or search your uploaded premium plugins and the official directory together. Uploaded matches appear first when searching.</p>
                       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
                         <div className="relative min-w-0 flex-1">
-                          <label htmlFor="plugin-search" className="sr-only">Search uploaded and WordPress.org plugins</label>
+                          <label htmlFor="plugin-search" className="sr-only">Search plugins</label>
                           <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-4 shrink-0 -translate-y-1/2 fill-neutral-400" />
                           <input
                             id="plugin-search"
@@ -2940,7 +2934,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                             type="search"
                             value={pluginSearch}
                             onChange={(event) => setPluginSearch(event.target.value)}
-                            placeholder="Search uploaded and WordPress.org plugins"
+                            placeholder="Search plugins"
                             autoComplete="off"
                             className="w-full rounded-lg bg-white py-2.5 pr-3 pl-9 text-base/7 text-neutral-900 ring-1 ring-neutral-950/10 outline-none placeholder:text-neutral-500 focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6"
                           />
@@ -3072,7 +3066,6 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
               <section aria-labelledby="checks-heading" className="border-t border-neutral-950/10 pt-6">
                 <div>
                   <h2 id="checks-heading" className="text-xl font-semibold text-balance">3. Checks</h2>
-                  <p className="max-w-[56ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">A check shows up when its plugin is in this setup. Free or paid version both count.</p>
                 </div>
                 <div className="grid gap-3 pt-5">
                   {CHECKS.map((check) => {
@@ -3084,7 +3077,6 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                         </span>
                         <div className="min-w-0 flex-1 basis-40 text-base/7 sm:text-sm/6">
                           <p className="font-medium text-neutral-950">{check.name}</p>
-                          <p className="text-neutral-600">{check.summary}</p>
                         </div>
                         {inSetup ? (
                           <button
@@ -3121,7 +3113,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                   <label htmlFor="recipe-name" id="recipe-heading" className="text-xl font-semibold">4. Name and save</label>
                   {editingSavedId && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-teal-50 px-3 py-2 text-base/7 text-teal-900 ring-1 ring-teal-700/15 sm:text-sm/6">
-                      <span>Editing saved recipe. Updating also applies a renamed recipe without leaving the old copy behind.</span>
+                      <span>Editing saved recipe.</span>
                       <button
                         type="button"
                         onClick={stopEditingRecipe}
@@ -3140,7 +3132,6 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                     onChange={(event) => updateRecipe({ name: event.target.value })}
                     className="min-w-0 w-full rounded-lg bg-white px-3 py-2.5 text-base/7 text-neutral-900 ring-1 ring-neutral-950/10 outline-none focus-visible:outline-2 -outline-offset-1 focus-visible:outline-teal-600 sm:py-2 sm:text-sm/6"
                   />
-                  <p className="max-w-[56ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Save it in this browser for one-click reuse, or export safe JSON for Codex to adjust.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 pt-5">
                   <button
