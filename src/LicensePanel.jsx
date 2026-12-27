@@ -388,7 +388,7 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
             <form className="grid gap-5" onSubmit={handleUnlock}>
               <div className="grid gap-1">
                 <h3 className="text-lg font-semibold text-balance">Unlock your licenses</h3>
-                <p className="max-w-[58ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Once per session. Your saved keys then go into Freemius plugins by themselves. The password is never stored; Lock or close the tab to forget it.</p>
+                <p className="max-w-[58ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Freemius plugins receive your saved keys automatically. The password is never stored; Lock or close the tab to forget it.</p>
               </div>
               <label htmlFor="vault-password" className="grid gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
                 Master password
@@ -410,7 +410,7 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
             <form className="grid gap-5" onSubmit={handleAddLicense}>
               <div className="grid gap-1">
                 <h3 className="text-lg font-semibold text-balance">Add a license</h3>
-                <p className="max-w-[58ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Choose an uploaded plugin or theme, rename the entry if needed, then enter the key. The plaintext field is cleared immediately after encryption.</p>
+                <p className="max-w-[58ch] text-pretty text-base/7 text-neutral-600 sm:text-sm/6">The plaintext field is cleared immediately after encryption.</p>
               </div>
               <Select id="license-package" label="Package" value={packageId} onChange={(event) => chooseLicensePackage(event.target.value)}>
                 {packages.map((packageEntry) => <option key={packageEntry.vaultId} value={packageEntry.vaultId}>{pluginLabelFromFilename(packageEntry.filename)} — {packageEntry.kind}</option>)}
@@ -501,7 +501,7 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
               ) : (
                 <div className="rounded-lg bg-neutral-100 p-4">
                   <p className="text-pretty text-base/7 font-medium text-neutral-900 sm:text-sm/6">No licenses saved.</p>
-                  <p className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Add one when you are ready. A key leaves this browser only when a launch fills it into a Freemius plugin, which sends it to Freemius.</p>
+                  <p className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">A key leaves this browser only when a launch fills it into a Freemius plugin, which sends it to Freemius.</p>
                 </div>
               )}
             </div>
@@ -809,7 +809,7 @@ export function VaultUnlockPrompt({ onUnlocked, onSkip, onCancel }) {
       <form role="dialog" aria-labelledby="vault-unlock-title" aria-describedby="vault-unlock-description" onSubmit={handleSubmit} onKeyDown={(event) => { if (event.key === 'Escape') onCancel() }} className="my-auto grid w-full max-w-md gap-4 rounded-[min(2vw,var(--radius-xl))] bg-white p-5 shadow-2xl ring-1 ring-neutral-950/10">
         <div className="grid gap-1">
           <h2 id="vault-unlock-title" className="text-lg font-semibold text-balance">Unlock your license vault</h2>
-          <p id="vault-unlock-description" className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Once per session. Your saved keys then go in by themselves.</p>
+          <p id="vault-unlock-description" className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Freemius plugins receive your saved keys automatically.</p>
         </div>
         <label htmlFor="launch-vault-password" className="grid gap-2 text-base/7 font-medium text-neutral-900 sm:text-sm/6">
           Master password

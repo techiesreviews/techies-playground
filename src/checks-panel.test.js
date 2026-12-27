@@ -65,10 +65,9 @@ test('a check that is open stays open when the page changes, and a failed run go
   assert.match(viewEffect, /const focusTo = listRef\.current\?\.querySelector\(`\[data-check="\$\{target\}"\]`\) \|\| panelRef\.current\s+focusTo\?\.focus\(\{ preventScroll: true \}\)/)
 })
 
-test('while licences wait, the panel says to run the checks by hand once they are active', () => {
-  // The licence gate is read only at launch, so activating a licence later does not start the checks.
-  assert.match(checksPanel, /Activate them in WordPress, then run the checks\./)
-  assert.doesNotMatch(checksPanel, /then the checks run/)
+test('while licenses wait, the panel shows the active count', () => {
+  assert.match(checksPanel, /Licenses pending/)
+  assert.ok(checksPanel.includes('{gate.active} of {gate.total} active'))
 })
 
 test('the i closes on a click inside WordPress, as the Updates note does', () => {
