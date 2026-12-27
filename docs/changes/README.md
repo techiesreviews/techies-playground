@@ -153,3 +153,4 @@ Prefer, in order:
 - [2026-12-25-start-check-with-query-monitor.md](2026-12-25-start-check-with-query-monitor.md) — the start check of a Playground update also runs Query Monitor and fails when an admin page would stop; WordPress 7.2 joins the fallback list (IDEA-38).
 - [2026-12-24-playground-host-slim-older-releases.md](2026-12-24-playground-host-slim-older-releases.md) — the Playground host keeps the newest six WordPress releases complete and slims the older ones like beta, so 3.1.72 fits Cloudflare's 20,000 files; extends the 2026-11-14 beta rule (IDEA-38).
 - [2026-12-24-playground-3-1-72-query-monitor.md](2026-12-24-playground-3-1-72-query-monitor.md) — Playground 3.1.72 (app 0.15.1), because Query Monitor 4.2 stopped every admin page on 3.1.65.
+- [2026-12-27-remove-setup-hints.md](2026-12-27-remove-setup-hints.md) covers shorter setup forms and the license count at launch.
