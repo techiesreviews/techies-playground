@@ -33,7 +33,7 @@ export function ChecksButton({ siteReady, run, gate, open, onToggle, buttonRef }
     ? 'running…'
     : run.state === 'error'
       ? 'could not run'
-      : waitsForLicenses ? 'licenses pending' : ''
+      : waitsForLicenses ? 'not run yet' : ''
   return (
     <button
       ref={buttonRef}
@@ -41,7 +41,7 @@ export function ChecksButton({ siteReady, run, gate, open, onToggle, buttonRef }
       aria-expanded={open}
       aria-controls={CHECKS_PANEL_ID}
       disabled={!siteReady}
-      title={!siteReady ? 'Available when setup finishes' : waitsForLicenses ? 'Checks · licenses pending' : 'Checks'}
+      title={!siteReady ? 'Available when setup finishes' : waitsForLicenses ? 'Checks · not run yet' : 'Checks'}
       onClick={onToggle}
       className={BAR_BUTTON_CLASS}
     >
@@ -475,10 +475,10 @@ export function ChecksPanel({ checks, run, gate, onRun, onClose, onOpenCheck, es
   } else {
     verdictBox = VERDICT_BOX.wait
     verdictIcon = <ExclamationTriangleIcon className="size-5 shrink-0 fill-amber-600" aria-hidden="true" />
-    headline = gate.ready ? 'Not run yet' : 'Licenses pending'
+    headline = 'Not run yet'
     subline = !gate.ready && (
       <p className="mt-0.5 text-sm/5 text-pretty text-neutral-600 tabular-nums">
-        {gate.active} of {gate.total} active
+        Licenses active at launch · {gate.active} of {gate.total}
       </p>
     )
   }

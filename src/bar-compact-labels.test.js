@@ -213,6 +213,7 @@ test('at 320 px with 200% text the launcher has no 20 rem body minimum or unwrap
 
 test('setup controls and empty lists omit coaching but keep privacy and safety notices', () => {
   const launcher = app.slice(app.indexOf('function TextField('))
+  assert.doesNotMatch(launcher, /<TextField [^\n]*placeholder=/)
   assert.doesNotMatch(launcher, /description="|Choose plugins, name|Successful launches appear|A check shows up|one-click reuse|Drop as many/)
   assert.match(launcher, /Recipes never contain license keys/)
   assert.match(launcher, /Do not include passwords/)
