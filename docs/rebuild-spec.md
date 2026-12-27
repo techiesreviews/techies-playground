@@ -63,7 +63,7 @@ Setup fields, empty lists and search controls use labels and current values. Kee
 Advanced settings are collapsed by default, but open when either external setup URL is present (including imported, saved, history and restored recipes). They contain:
 
 - Site setup: language, post-launch destination, site title, tagline, and permalink format.
-- Runtime features: outbound networking, Multisite, PHP Intl, WP-CLI, WordPress debug mode, debug log, and unminified development scripts.
+- Runtime features: outbound networking, Multisite, PHP Intl, WP-CLI, WordPress debug mode, debug log, and unminified development scripts. When debug mode is off, Write debug.log is disabled and unchecked. Turning debug mode back on restores the saved log choice.
 - External setup: HTTPS WXR import and PHP-Wasm extension-manifest URLs. Localhost HTTP is allowed for development. These controls visibly warn that downloaded content executes inside Playground. Import and launch both require confirmation listing the external sources. Canceling leaves the import unapplied or the runtime unstarted.
 
 One-time options such as Multisite and WXR import run only for a newly created browser-saved environment, not every resume.

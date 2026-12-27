@@ -146,6 +146,16 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.16.2',
+    date: 'December 27, 2026',
+    title: 'Debug log and preview safety',
+    summary: 'Your debug log choice returns when you turn debugging back on.',
+    changes: [
+      'Write debug.log is unavailable while WordPress debug mode is off.',
+      'The ZIP drop area confirms that files stay in this browser. The preview warns that it needs the original tab.',
+    ],
+  },
+  {
     version: '0.16.1',
     date: 'December 27, 2026',
     title: 'Shorter setup forms',
@@ -670,9 +680,9 @@ function TextField({ id, label, value, onChange, type = 'text' }) {
   )
 }
 
-function Checkbox({ id, checked, onChange, label, description, indicator = 'square' }) {
+function Checkbox({ id, checked, disabled = false, onChange, label, description, indicator = 'square' }) {
   return (
-    <label htmlFor={id} className={`flex min-w-0 cursor-pointer gap-3 ${indicator === 'plugin' ? 'items-start' : 'items-center'}`}>
+    <label htmlFor={id} className={`flex min-w-0 gap-3 ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${indicator === 'plugin' ? 'items-start' : 'items-center'}`}>
       <span className="flex h-lh shrink-0 items-center text-base sm:text-sm">
         {indicator === 'plugin' ? (
           <span className="inline-grid size-5 grid-cols-1 sm:size-4">
@@ -680,6 +690,7 @@ function Checkbox({ id, checked, onChange, label, description, indicator = 'squa
               id={id}
               name={id}
               type="checkbox"
+              disabled={disabled}
               checked={checked}
               onChange={onChange}
               className="peer col-start-1 row-start-1 appearance-none rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 forced-colors:appearance-auto"
@@ -693,6 +704,7 @@ function Checkbox({ id, checked, onChange, label, description, indicator = 'squa
               id={id}
               name={id}
               type="checkbox"
+              disabled={disabled}
               checked={checked}
               onChange={onChange}
               className="col-start-1 row-start-1 appearance-none rounded-sm border border-neutral-300 bg-white checked:border-teal-700 checked:bg-teal-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 forced-colors:appearance-auto"
@@ -2566,6 +2578,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
           <div className="pointer-events-none grid w-full max-w-xl justify-items-center gap-3 rounded-2xl border-2 border-dashed border-teal-600 bg-white p-10 text-center shadow-xl" role="status">
             <ArrowUpTrayIcon className="size-10 text-teal-700" aria-hidden="true" />
             <h2 className="text-2xl font-semibold">Drop plugin & theme ZIPs</h2>
+            <p className="text-neutral-600">Your ZIPs stay privately in this browser.</p>
           </div>
         </div>
       )}
@@ -2671,7 +2684,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                       <Checkbox id="wp-cli" checked={recipe.wpCli} onChange={(event) => updateRecipe({ wpCli: event.target.checked })} label="Load WP-CLI" />
                       <Checkbox id="wp-debug" checked={recipe.debug} onChange={(event) => updateRecipe({ debug: event.target.checked })} label="WordPress debug mode" />
                       <div className="grid grid-cols-1 gap-3 pl-7">
-                        <Checkbox id="wp-debug-log" checked={recipe.debugLog} onChange={(event) => updateRecipe({ debugLog: event.target.checked })} label="Write debug.log" />
+                        <Checkbox id="wp-debug-log" disabled={!recipe.debug} checked={recipe.debug && recipe.debugLog} onChange={(event) => updateRecipe({ debugLog: event.target.checked })} label="Write debug.log" />
                         <Checkbox id="script-debug" checked={recipe.scriptDebug} onChange={(event) => updateRecipe({ scriptDebug: event.target.checked })} label="Use development scripts" />
                       </div>
                     </fieldset>
