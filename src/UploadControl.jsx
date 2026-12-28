@@ -4,7 +4,7 @@ import { uploadControlLabel } from './lib/package-upload'
 
 export function UploadControl({ upload, siteReady, onUpload }) {
   const busy = upload.state === 'uploading' || upload.state === 'installing'
-  const attention = upload.state === 'failed' || upload.state === 'partial'
+  const attention = upload.state === 'local' || upload.state === 'failed' || upload.state === 'partial'
   const label = uploadControlLabel(upload.state)
   const detail = upload.message
     ? upload.message.startsWith(label) ? upload.message : `${label}: ${upload.message}`

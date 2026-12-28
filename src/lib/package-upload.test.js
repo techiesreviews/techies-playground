@@ -87,3 +87,31 @@ test('runtime upload distinguishes saved packages from plugins applied to the si
   assert.equal(liveUploadOutcome({ failures: [], hasClient: true, pluginCount: 1 }), 'complete')
   assert.equal(uploadControlLabel('saved'), 'Saved for next start')
 })
+
+test('queued ZIPs keep their original site and draft through every wait', async () => {
+  const { createPackageUploadQueue } = await import('./package-upload.js')
+  let target = { launch: 1, client: {}, draft: {} }
+  const saved = [], applied = [], errors = []
+  let release
+  const pause = new Promise((resolve) => { release = resolve })
+  const enqueue = createPackageUploadQueue(() => async (files, isCurrent) => {
+    for (const file of files) {
+      await pause
+      saved.push(file)
+      if (isCurrent()) applied.push(file)
+      if (file === 'third') target = { ...target, draft: {} }
+      if (file === 'fifth') target = { ...target, client: {} }
+    }
+  }, (error) => errors.push(error.message), () => target)
+  enqueue(['first'])
+  await Promise.resolve()
+  enqueue(['second'])
+  target = { ...target, launch: 2 }
+  release()
+  await enqueue(['third', 'fourth'])
+  await enqueue(['fifth', 'sixth'])
+  await enqueue(['last'])
+  assert.deepEqual(saved, ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'last'])
+  assert.deepEqual(applied, ['third', 'fifth', 'last'])
+  assert.deepEqual(errors, [])
+})

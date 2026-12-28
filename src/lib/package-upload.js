@@ -60,16 +60,22 @@ export function registerPackageDrop(target, { onActive, onFiles }) {
   }
 }
 
-export function createPackageUploadQueue(getImport, onError) {
+export function createPackageUploadQueue(getImport, onError, getTarget = () => ({})) {
   let queue = Promise.resolve()
   return (files) => {
-    queue = queue.then(() => getImport()(files)).catch(onError)
+    const run = getImport()
+    const { launch, client, draft } = getTarget()
+    const isCurrent = () => {
+      const current = getTarget()
+      return launch === current.launch && draft === current.draft && (!client || client === current.client)
+    }
+    queue = queue.then(() => run(files, isCurrent)).catch(onError)
     return queue
   }
 }
 
 export function uploadControlLabel(state) {
-  return { saved: 'Saved for next start', uploading: 'Uploading', installing: 'Installing', failed: 'Upload failed', partial: 'Added with problems', complete: 'Added' }[state] || 'Add ZIPs'
+  return { local: 'Saved in browser', saved: 'Saved for next start', uploading: 'Uploading', installing: 'Installing', failed: 'Upload failed', partial: 'Added with problems', complete: 'Added' }[state] || 'Add ZIPs'
 }
 
 export function liveUploadOutcome({ failures, problems = [], hasClient, pluginCount }) {
