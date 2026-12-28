@@ -15,7 +15,7 @@ function renderForm(unlocked) {
   const key = unlocked ? {} : null
   const context = {
     React, inputClassName: '', licenseRecordLabel,
-    getVaultSessionKey: () => key, useSyncExternalStore: () => key, subscribeVaultSession: () => {}, isVaultSessionUnlocked: () => unlocked,
+    getVaultSessionKey: () => key, subscribeReset() {}, getResetState: () => 'idle', useSyncExternalStore: (_, read) => read(), subscribeVaultSession: () => {}, isVaultSessionUnlocked: () => unlocked,
     useState: initial => [state++ === 0 ? key : state === 2 ? (unlocked ? 'unlocked' : 'locked') : typeof initial === 'function' ? initial() : initial, () => {}],
     useRef: value => ({ current: value }), useEffect: () => {}, LockClosedIcon: () => null,
     Select: ({ children, ...props }) => React.createElement('select', props, children),

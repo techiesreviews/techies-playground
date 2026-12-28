@@ -168,6 +168,7 @@ export async function getLicenseVaultStatus() {
 }
 
 export async function createLicenseVault(password) {
+  const generation = checkReset()
   if (typeof password !== 'string' || password.length < 12) {
     throw new Error('Use a master password with at least 12 characters.')
   }
@@ -177,6 +178,7 @@ export async function createLicenseVault(password) {
   const key = await deriveLicenseVaultKey(password, salt)
   const verifier = await encryptLicenseSecret(key, VERIFIER_TEXT, encoder.encode(VERIFIER_TEXT))
   try {
+    checkReset(generation)
     await addRecord(META_STORE, {
       id: META_ID,
       salt: bytesToBase64(salt),
@@ -211,6 +213,7 @@ export async function listLicenseMetadata() {
 }
 
 export async function addLicense(key, { name, pluginId, licenseKey, replaceRecord, expectedPackageRecordIds }) {
+  const generation = checkReset()
   const normalizedName = typeof name === 'string' ? name.trim() : ''
   const normalizedPluginId = typeof pluginId === 'string' ? pluginId.trim() : ''
   if (!normalizedName) throw new Error('Give the license a name.')
@@ -231,6 +234,7 @@ export async function addLicense(key, { name, pluginId, licenseKey, replaceRecor
   const id = crypto.randomUUID()
   const metadata = { id, name: normalizedName, pluginId: normalizedPluginId }
   const encrypted = await encryptLicenseSecret(key, licenseKey.trim(), licenseAdditionalData(metadata))
+  checkReset(generation)
   await putLicenseIfVaultUnchanged(meta, {
     ...metadata,
     ...encrypted,
@@ -276,11 +280,52 @@ export function deleteLicense(id) {
   return transact(LICENSE_STORE, 'readwrite', (store) => store.delete(id))
 }
 
+// The request belongs to this tab, even when the license panel closes.
+let pendingReset = null
+let resetGeneration = 0
+let resetState = 'idle'
+const resetListeners = new Set()
+
+function checkReset(generation = resetGeneration) {
+  if (pendingReset || generation !== resetGeneration) throw new Error('The vault reset interrupted this save. Try again after the reset.')
+  return resetGeneration
+}
+
+export function getResetState() {
+  return resetState
+}
+
+export function subscribeReset(listener) {
+  resetListeners.add(listener)
+  return () => resetListeners.delete(listener)
+}
+
+function setResetState(state) {
+  resetState = state
+  for (const listener of resetListeners) listener()
+}
+
+export function clearResetResult() {
+  if (!pendingReset && resetState !== 'idle') setResetState('idle')
+}
+
 export function resetLicenseVault() {
-  return new Promise((resolve, reject) => {
+  if (pendingReset) return pendingReset
+  resetGeneration++
+  const deletion = new Promise((resolve, reject) => {
     const request = indexedDB.deleteDatabase(DATABASE_NAME)
     request.onsuccess = () => resolve()
     request.onerror = () => reject(request.error)
-    request.onblocked = () => reject(new Error('Close other launcher tabs before resetting the vault.'))
+    request.onblocked = () => setResetState('blocked')
   })
+  pendingReset = deletion.then(() => {
+    pendingReset = null
+    setResetState('success')
+  }, (error) => {
+    pendingReset = null
+    setResetState('error')
+    throw error
+  })
+  setResetState('pending')
+  return pendingReset
 }

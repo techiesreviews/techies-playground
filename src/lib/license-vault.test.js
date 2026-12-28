@@ -350,3 +350,37 @@ test('stale row Add rejects without overwriting another tab and ordinary Add nev
     assert.deepEqual([...stored.keys()].sort(), ['vault', first, second].sort())
   } finally { globalThis.indexedDB = original }
 })
+
+for (const outcome of ['success', 'error']) {
+  test(`a blocked reset waits for one real ${outcome} across panel sessions`, async () => {
+    const vault = await import('./license-vault.js')
+    const original = globalThis.indexedDB
+    const request = { error: new Error('Storage unavailable') }
+    let deletes = 0
+    globalThis.indexedDB = { deleteDatabase() { deletes++; return request } }
+    try {
+      const results = []
+      const reset = vault.resetLicenseVault()
+      const done = reset.then(() => results.push('success'), () => results.push('error'))
+      request.onblocked()
+      await Promise.resolve()
+      assert.deepEqual(results, [])
+      assert.equal(vault.getResetState(), 'blocked')
+      const states = []
+      const unsubscribe = vault.subscribeReset(() => states.push(vault.getResetState()))
+      assert.equal(vault.resetLicenseVault(), reset)
+      assert.equal(deletes, 1)
+      await assert.rejects(vault.createLicenseVault('synthetic password'), /reset/)
+      await assert.rejects(vault.addLicense({}, { name: 'Test', pluginId: 'test', licenseKey: 'example' }), /reset/)
+      request['on' + outcome]()
+      await done
+      assert.deepEqual(results, [outcome])
+      assert.deepEqual(states, [outcome])
+      unsubscribe()
+      vault.clearResetResult()
+      assert.equal(vault.getResetState(), 'idle')
+    } finally {
+      globalThis.indexedDB = original
+    }
+  })
+}

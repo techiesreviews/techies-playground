@@ -150,9 +150,12 @@ const CHANGELOG_ENTRIES = [
   {
     version: '0.16.3',
     date: 'December 28, 2026',
-    title: 'Confirm recipe replacements',
+    title: 'Recipes, ZIPs and saved sites',
     summary: 'Playground asks before a save or import replaces another recipe.',
     changes: [
+      'ZIPs stay in this browser if you switch sites or recipes during an upload.',
+      'Recipes with different names keep separate saved sites, including names in any alphabet.',
+      'If another Playground tab holds the vault open, the reset waits until you close that tab.',
       'Cancel to keep your draft open and save it under another name.',
       'If another tab changes the recipe before you replace it, Playground asks again.',
     ],
