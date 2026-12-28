@@ -77,6 +77,13 @@ test('two tabs claim separate sites for full recipe names and versions under one
   assert.match(spinupPersistenceLabel({ recipe: recipes[1] }, new Set([ids[1]]), owners), /^Saved environment/)
 })
 
+test('history says when an earlier site is waiting for an answer', () => {
+  const recipe = { name: '東京', wordpress: '7.1', php: '8.3', storage: 'browser' }
+  const id = persistedSiteId(recipe)
+  assert.match(spinupPersistenceLabel({ recipe }, new Set([id])), /^An earlier saved site was found/)
+  assert.match(spinupPersistenceLabel({ recipe }, new Set([id]), new Map([[id, 'another']])), /^Setup only/)
+})
+
 test('earlier sites open silently for My Shop and remember both answers for other names', async () => {
   const { claimSite } = await import('./playground-persistence.js')
   for (const [name, accept] of [['My Shop', true], ['A!', true], ['東京', false]]) {
