@@ -1,0 +1,110 @@
+# State machines
+
+Use this guide to trace what happens when someone saves a recipe, starts a site or leaves a task running. Each section names the code that decides the next state and the tests to check when that decision changes. Paths start in `src/` unless they begin with `scripts/`.
+
+## Editing a saved recipe
+
+`App.jsx` tracks the draft, the selected row and whether the user chose Edit. `lib/recipe-library.js` queues actions on each saved recipe. `lib/saved-recipes.js` reads the latest list at write time, under a Web Lock when available.
+
+A recipe's ID comes from its name. For example, “A” and “A!” share an ID. Names that yield an empty ID share the fallback `recipe`. The library compares the whole saved record, including the save time, when checking permission to replace it.
+
+| From | Action | Result |
+| --- | --- | --- |
+| Any draft | Choose a saved row | Open that version. Saving under a free name makes a copy. |
+| Any draft | Edit a saved row | Follow that row through a rename. Stop editing leaves the draft open. |
+| Any draft | Import a valid file and accept any external setup warning | Open a new draft and try to save it. |
+| Draft or edit | Save | Check the source of an edit first. A removed or changed source stops the write. |
+| Saving | Free destination, current edit under its own ID, or unchanged record the draft came from | Save directly. A rename moves the edited row. |
+| Saving | Another record holds the ID | Write nothing. Release the lock and ask about the saved name. |
+| Waiting for confirmation | Cancel | Keep the draft and editing state. An import stays open as an unsaved draft. |
+| Waiting for confirmation | Confirm | Read again. Replace only the approved version. A different version needs another answer. After four confirmations, another conflict stops the save. |
+| Saving | Write succeeds | Select the saved row unless a newer action took over. Typing during a save keeps the newer draft. |
+| Saved row | Remove | Wait for pending changes to that row and check its version before removal. |
+| Any | Another tab clears storage | Invalidate earlier entries and refresh the list after pending actions settle. |
+
+Tests in `lib/saved-recipes.test.js` cover names that share an ID and a name taken while waiting for the lock. `launcher-actions.test.js` covers confirmation, cancellation, imports, repeated saves, changes between confirmations and queued row actions.
+
+## Starting and closing a test site
+
+In `App.jsx`, `launch` checks the selected ZIPs and license list before opening a site. Each start gets a launch number. The page uses that number to ignore late replies.
+
+| From | Action | Result |
+| --- | --- | --- |
+| Setup | Launch with saved keys in a locked vault | Wait for unlock, skip or close. |
+| Setup or unlock prompt | Start or continue | Resolve the WordPress version and start the runtime at step 0. |
+| Starting | WordPress answers | Install plugins at step 1, then handle the theme and licenses at step 2. |
+| Installing | Finish setup | Run updates when networking allows, then show Ready at step 4. |
+| Starting or installing | Launch fails | Return to setup with the error. |
+| Ready | Export snapshot | Keep the site open and disable export while it runs. |
+| Open site | Request close | Ask first for a temporary site past step 0. Cancel keeps the site open. |
+| Open site | Close or confirm close | Abort the launch, end preview replies, clear the frame and return to setup. |
+
+See `lib/playground-host.test.js`, `launcher-actions.test.js` and `theme-license-launch.test.js`.
+
+## Sites kept in the browser
+
+`lib/playground-persistence.js` derives a site ID from the recipe name, WordPress version and PHP version. Each Playground host has its own list of remembered IDs. `App.jsx` uses that list when starting a site.
+
+| Choice | Start | Result |
+| --- | --- | --- |
+| Temporary | Start WordPress | Run in memory. |
+| Browser, new ID | Complete initial setup and mount the files | Copy the site into browser storage and remember its ID. |
+| Browser, remembered ID | Mount the saved files at startup | Load them into memory and skip one-time setup. |
+
+See `lib/playground-persistence.test.js` for site IDs, storage choices and history labels.
+
+## Uploading ZIPs
+
+`lib/package-upload.js` queues each batch from the picker or drop area. In `App.jsx`, a batch moves from idle to uploading. Stored plugins can move on to installing in the active site. Themes wait for the next launch. The control reports saved, complete, partial or failed. The next batch can run after a failure.
+
+See `lib/package-upload.test.js`, `app-upload.test.js` and `launcher-actions.test.js`.
+
+## License vault
+
+`lib/license-vault.js` stores the encrypted records. `lib/vault-session.js` keeps the unlocked session in memory.
+
+| From | Action | Result |
+| --- | --- | --- |
+| No vault | Create | Create the vault once and open the current session. |
+| Locked | Unlock | Open only if the prompt is still current and no lock intervened. |
+| Open | Save | Check the vault and key list before writing. |
+| Open | Lock | Clear the session and invalidate pending unlocks. |
+| Existing vault | Confirm reset | Lock and remove the vault data. |
+
+See `lib/license-vault.test.js` and `lib/vault-session.test.js`.
+
+## List of saved keys
+
+`lib/license-list.js` and `App.jsx` distinguish an unread list from an empty one. A read moves from loading to ready or to an error after a failure or ten seconds. Retry starts another read. Only the newest read can update the list. Setups with uploaded plugins wait for a successful read.
+
+See `lib/license-list.test.js` and `launcher-actions.test.js`.
+
+## License window
+
+`LicensePanel.jsx` checks for a vault, then shows creation, unlock or the open list. Creating, unlocking and saving use a busy state. A delete request asks for confirmation before removing a record. Closing ends the form session. Locking clears sensitive fields and returns to unlock.
+
+See `theme-license-lifecycle.test.js` and `theme-license-privacy.test.js`.
+
+## Page checks
+
+`App.jsx` waits for license readiness before the first automatic check on a site. `lib/checks.js` runs one measurement at a time. When the page changes during a run, the newest waiting page goes next. The panel shows the result or an error for the current run. Closing the site resets the panel.
+
+See `lib/checks.test.js`.
+
+## Plugin and theme updates
+
+At step 3 in `App.jsx`, updates move from idle to running when networking is on. The result is done or error. With networking off the result is skipped. All three outcomes allow the site to reach Ready.
+
+See `lib/plugin-updates.test.js` and `updates-control.test.js`.
+
+## Preview tab
+
+`Preview.jsx` checks the link before connecting. A valid preview asks the original tab for a reply every three seconds. An alive reply shows the site. After 15 seconds without a reply, the preview shows that the site is unavailable. A later reply can restore it. An explicit close from `lib/playground-preview.js` ends the session and stops polling.
+
+See `lib/playground-preview.test.js`.
+
+## Private test job
+
+`scripts/private-runner.mjs` writes a pending file and renames it into the queue. A worker claims the job by moving it to the running folder in one operation. It records completed or blocked stages and writes both reports before moving the job to finished. An interrupted worker leaves its running job for inspection.
+
+See `scripts/private-runner.test.mjs` and `scripts/design-runner.test.mjs`.
