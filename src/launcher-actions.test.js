@@ -94,6 +94,7 @@ function tab(localStorage, locks, actualLaunch = false) {
   const effectStart = source.lastIndexOf('  useEffect(() => {', storageListener)
   const effectBody = source.slice(source.indexOf('{', effectStart) + 1, source.indexOf('\n  }, [])', storageListener))
   const cleanup = Function(...Object.keys(scope), 'window', effectBody)(...Object.values(scope), window)
+  scope.window = window
   const persistEffect = source.match(/useEffect\(\(\) => \{\n(    localStorage.setItem\(SAVED_RECIPES_KEY,[\s\S]*?)\n  }, \[savedRecipes\]\)/)?.[1]
   async function run(name, ...args) {
     const result = await handler(name, scope)(...args)
@@ -101,7 +102,7 @@ function tab(localStorage, locks, actualLaunch = false) {
     return result
   }
   return {
-    state, save: (...args) => run('saveRecipeToLibrary', ...args),
+    state, window, save: (...args) => run('saveRecipeToLibrary', ...args),
     remove: (id) => run('removeSavedRecipe', id, state.records.find((record) => record.id === id)),
     edit: (record) => run('editSavedRecipe', record), update: (patch) => run('updateRecipe', patch),
     choose: (record) => run('chooseSavedRecipe', record), start: (record) => run('startSavedRecipe', record),
@@ -130,6 +131,102 @@ function controlledLocks() {
     },
   }
 }
+
+test('editing B saves directly under its own name and asks before replacing A', async () => {
+  const store = storage()
+  const a = tab(store)
+  await a.save({ name: 'A' })
+  await a.save({ name: 'B' })
+  const questions = []
+  a.window.confirm = (question) => { questions.push(question); return questions.length === 2 }
+  await a.edit(a.state.records[0])
+  await a.update({ siteTitle: 'Edited B' })
+  await a.saveCurrent()
+  assert.equal(a.state.records[0].recipe.siteTitle, 'Edited B')
+  assert.deepEqual(questions, [])
+  await a.edit(a.state.records[0])
+  await a.update({ name: 'A' })
+  const draft = a.state.recipe
+  const writes = store.writes
+  await a.saveCurrent()
+  assert.deepEqual(questions, ['A recipe named "A" already exists. Replace it?'])
+  assert.equal(store.writes, writes)
+  assert.equal(a.state.recipe, draft)
+  assert.equal(a.state.editingSavedId, 'b')
+  assert.match(a.state.error, /not saved.*another name/i)
+  await a.saveCurrent()
+  assert.equal(questions.length, 2)
+  assert.deepEqual(tab(store).state.records.map(({ recipe }) => [recipe.name, recipe.siteTitle]), [['A', 'Edited B']])
+  assert.equal(a.state.editingSavedId, '')
+  assert.equal(a.state.activeSavedId, 'a')
+})
+
+test('declining an import keeps the file open as a new draft and asks again on Save', async () => {
+  const store = storage()
+  const a = tab(store)
+  await a.save({ name: 'A' })
+  await a.edit(a.state.records[0])
+  const questions = []
+  a.window.confirm = (question) => { questions.push(question); return false }
+  const writes = store.writes
+  await a.importRecipe({ name: 'A', siteTitle: 'Imported' })
+  assert.equal(questions.length, 1)
+  assert.equal(a.state.editingSavedId, '')
+  assert.equal(a.state.activeSavedId, '')
+  assert.equal(a.state.recipe.siteTitle, 'Imported')
+  assert.match(a.state.error, /not saved.*another name/i)
+  await a.saveCurrent()
+  assert.equal(questions.length, 2)
+  assert.equal(store.writes, writes)
+})
+
+test('a selected draft can save the same version directly but a changed destination needs fresh consent', async () => {
+  const store = storage()
+  const a = tab(store)
+  await a.save({ name: 'A' })
+  const questions = []
+  a.window.confirm = (message) => {
+    questions.push(message)
+    if (questions.length === 1) {
+      const [current] = tab(store).state.records
+      current.recipe.siteTitle = 'Changed again'
+      store.setItem(savedRecipes.SAVED_RECIPES_KEY, savedRecipes.serializeSavedRecipes([current]))
+    }
+    return questions.length === 1
+  }
+  await a.choose(a.state.records[0])
+  await a.update({ siteTitle: 'My title' })
+  await a.saveCurrent()
+  await a.saveCurrent()
+  assert.deepEqual(questions, [])
+  assert.equal(tab(store).state.records[0].recipe.siteTitle, 'My title')
+  await tab(store).save({ name: 'A!', siteTitle: 'Other tab' }, 'a')
+  await a.saveCurrent()
+  assert.deepEqual(questions, Array(2).fill('A recipe named "A!" already exists. Replace it?'))
+  assert.equal(tab(store).state.records[0].recipe.siteTitle, 'Changed again')
+  assert.equal(a.state.recipe.siteTitle, 'My title')
+})
+
+test('a new draft can replace a newer version after a second yes', async () => {
+  const store = storage()
+  const a = tab(store)
+  await tab(store).save({ name: 'Draft', siteTitle: 'First' })
+  const questions = []
+  a.window.confirm = (message) => {
+    questions.push(message)
+    if (questions.length === 1) {
+      const [current] = tab(store).state.records
+      current.savedAt = 'new timestamp'
+      store.setItem(savedRecipes.SAVED_RECIPES_KEY, savedRecipes.serializeSavedRecipes([current]))
+    }
+    return true
+  }
+  await a.update({ siteTitle: 'Replacement' })
+  await a.saveCurrent()
+  assert.equal(questions.length, 2)
+  assert.equal(tab(store).state.records[0].recipe.siteTitle, 'Replacement')
+  assert.equal(store.writes, 3)
+})
 
 test('PG-01: two stale tabs saving distinct recipes keep both after reload', async () => {
   const localStorage = storage()
@@ -590,7 +687,7 @@ for (const action of ['save', 'remove']) {
     await a.edit(a.state.records[0])
     await a.update({ name: 'Renamed' })
     const acting = action === 'save' ? a.saveCurrent() : a.remove('original')
-    await tab(localStorage).save({ name: 'Original', siteTitle: 'Other tab replacement' })
+    await tab(localStorage).save({ name: 'Original', siteTitle: 'Other tab replacement' }, 'original')
     await locks.finishNext()
     await acting
     const records = tab(localStorage).state.records
