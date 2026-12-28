@@ -22,6 +22,9 @@ import {
   getLicenseVaultStatus,
   listLicenseMetadata,
   resetLicenseVault,
+  clearResetResult,
+  getResetState,
+  subscribeReset,
   unlockLicenseVault,
 } from './lib/license-vault'
 import {
@@ -38,6 +41,16 @@ import { licenseRecordLabel } from './lib/license-list'
 import { Select } from './Select'
 
 export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onClose }) {
+  const reset = useSyncExternalStore(subscribeReset, getResetState)
+  const resetting = reset === 'pending' || reset === 'blocked'
+  const [resetResult, setResetResult] = useState('')
+  useEffect(() => {
+    if (reset === 'success' || reset === 'error') {
+      setResetResult(reset)
+      setInitialized(null)
+      clearResetResult()
+    }
+  }, [reset])
   const sessionRef = useRef(new AbortController())
   const closeTimerRef = useRef(null)
   const copyTimerRef = useRef(null)
@@ -85,8 +98,17 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
   }, [unlocked])
 
   useEffect(() => {
-    let active = true
     sessionRef.current = new AbortController()
+    return () => {
+      sessionRef.current.abort()
+      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current)
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (reset !== 'idle') return
+    let active = true
     getLicenseVaultStatus()
       .then(({ initialized: vaultInitialized }) => {
         if (active) setInitialized(vaultInitialized)
@@ -94,13 +116,8 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
       .catch(() => {
         if (active) setMessage('The encrypted vault could not be opened in this browser.')
       })
-    return () => {
-      active = false
-      sessionRef.current.abort()
-      if (closeTimerRef.current) window.clearTimeout(closeTimerRef.current)
-      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current)
-    }
-  }, [])
+    return () => { active = false }
+  }, [reset])
 
   useEffect(() => {
     function handleEscape(event) {
@@ -144,6 +161,7 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
 
   async function handleCreateVault(event) {
     event.preventDefault()
+    setResetResult('')
     const { signal } = sessionRef.current
     if (signal.aborted) return
     setMessage('')
@@ -171,6 +189,7 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
 
   async function handleUnlock(event) {
     event.preventDefault()
+    setResetResult('')
     const { signal } = sessionRef.current
     if (signal.aborted) return
     setBusy(true)
@@ -314,23 +333,16 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
     if (sessionRef.current.signal.aborted) return
     if (!window.confirm('Reset the encrypted vault? Every saved license will be permanently deleted.')) return
     lockVault()
-    const { signal } = sessionRef.current
-    setBusy(true)
+    setMessage('')
+    setResetResult('')
+    setInitialized(null)
     try {
       await resetLicenseVault()
-      // The keys are gone even if the manager closed meanwhile, so Key saved must update.
-      onRecordsChange()
-      if (signal.aborted) return
-      setInitialized(false)
-      setRecords([])
-      setPassword('')
-      setMessage('Create a new encrypted vault.')
-    } catch (caught) {
-      if (signal.aborted) return
-      setMessage(caught instanceof Error ? caught.message : 'The vault could not be reset.')
-    } finally {
-      if (!signal.aborted) setBusy(false)
+    } catch {
+      // The panel reads the result even if it reopened while waiting.
+      return
     }
+    onRecordsChange()
   }
 
   return (
@@ -362,7 +374,13 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
         </div>
 
         <div className="overflow-y-auto p-4">
-          {initialized === null ? (
+          {resetResult === 'success' && <p role="status" className="text-sm/6 text-teal-800">Vault reset complete.</p>}
+          {resetResult === 'error' && <p role="alert" className="text-sm/6 text-red-700">The vault could not be reset.</p>}
+          {resetting ? (
+            <p role="status" className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">
+              {reset === 'blocked' ? 'The reset will finish when you close the other Playground tabs.' : 'Resetting the vault…'}
+            </p>
+          ) : initialized === null ? (
             <p className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">Opening the encrypted vault.</p>
           ) : !initialized ? (
             <form className="grid gap-5" onSubmit={handleCreateVault}>
@@ -525,6 +543,7 @@ const inputClassName = 'w-full rounded-lg bg-white px-3 py-2.5 text-base/7 font-
 // validation attributes either: they would block the launch form (createLicenseVault
 // checks the 12-character minimum on Save).
 export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSavedElsewhere, onCancel }) {
+  const reset = useSyncExternalStore(subscribeReset, getResetState)
   const sessionKey = useSyncExternalStore(subscribeVaultSession, getVaultSessionKey)
   const sessionUnlocked = Boolean(sessionKey)
   const [verifiedKey, setVerifiedKey] = useState(null)
@@ -714,6 +733,11 @@ export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSav
   }
 
   if (!openRef.current) return null
+  if (reset === 'blocked' || reset === 'pending') return (
+    <p role="status" className="text-base/7 text-neutral-600 sm:text-sm/6">
+      {reset === 'blocked' ? 'The reset will finish when you close the other Playground tabs.' : 'Resetting the vault…'}
+    </p>
+  )
   if (saveFailure) return (
     <div role="group" aria-label={`Save failed for ${plugin.label}`} onKeyDown={cancelOnEscape}>
       <p role="alert" className="text-base/7 text-red-700 sm:text-sm/6">{saveFailure}</p>

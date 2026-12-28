@@ -44,7 +44,9 @@ See `lib/playground-host.test.js`, `launcher-actions.test.js` and `theme-license
 
 ## Sites kept in the browser
 
-`lib/playground-persistence.js` derives a site ID from the recipe name, WordPress version and PHP version. Each Playground host has its own list of remembered IDs. `App.jsx` uses that list when starting a site.
+`lib/playground-persistence.js` derives a site ID from the recipe name, WordPress version and PHP version. Each host keeps a list of remembered IDs and a separate list of owners. The launcher checks and records the full name and both versions under one Web Lock where available. History uses the same identity and never asks a question.
+
+An earlier site without an owner opens directly for names made of English letters, digits, spaces and hyphens. For other names, the launcher asks once. Cancel keeps the earlier site and gives the recipe a separate folder. A recipe also gets a separate folder when another recipe owns the original ID. The launcher checks each short code against both lists before using it.
 
 | Choice | Start | Result |
 | --- | --- | --- |
@@ -56,7 +58,7 @@ See `lib/playground-persistence.test.js` for site IDs, storage choices and histo
 
 ## Uploading ZIPs
 
-`lib/package-upload.js` queues each batch from the picker or drop area. In `App.jsx`, a batch moves from idle to uploading. Stored plugins can move on to installing in the active site. Themes wait for the next launch. The control reports saved, complete, partial or failed. The next batch can run after a failure.
+`lib/package-upload.js` queues each batch from the picker or drop area. The queue captures the launch, client and draft when the user adds files. After a switch, the remaining ZIPs still go into browser storage. The launcher reports this and skips selection and installation for the new target. In `App.jsx`, a batch moves from idle to uploading. Stored plugins can move on to installing in the active site. Themes wait for the next launch. The control reports saved, complete, partial or failed. The next batch can run after a failure.
 
 See `lib/package-upload.test.js`, `app-upload.test.js` and `launcher-actions.test.js`.
 
@@ -70,7 +72,9 @@ See `lib/package-upload.test.js`, `app-upload.test.js` and `launcher-actions.tes
 | Locked | Unlock | Open only if the prompt is still current and no lock intervened. |
 | Open | Save | Check the vault and key list before writing. |
 | Open | Lock | Clear the session and invalidate pending unlocks. |
-| Existing vault | Confirm reset | Lock and remove the vault data. |
+| Existing vault | Confirm reset | Lock the vault and pause creation and saves across the tab. |
+| Resetting | Another tab holds the database open | Explain when the reset will finish. Closing the panel leaves the request running. |
+| Resetting or waiting | Browser reports success or failure | Show the result, refresh the vault status and allow writes again. Success also refreshes the key list. |
 
 See `lib/license-vault.test.js` and `lib/vault-session.test.js`.
 

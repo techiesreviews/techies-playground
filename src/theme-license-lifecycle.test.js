@@ -22,7 +22,7 @@ function mount(readMetadata, initial = rows) {
     Select: ({ children, ...props }) => React.createElement('select', props, children),
     useState(initial) { const i = cursor++; if (!(i in values)) values[i] = typeof initial === 'function' ? initial() : initial; return [values[i], next => { values[i] = next; }] },
     useRef(initial) { const [ref] = context.useState({ current: initial }); return ref },
-    useSyncExternalStore: () => key,
+    subscribeReset() {}, getResetState: () => 'idle', useSyncExternalStore: (_, read) => read(),
     useEffect(fn, deps) { const i = cursor++; if (!effects[i] || deps.some((v, j) => v !== effects[i].deps[j])) pending.push(() => { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() } }) },
     subscribeVaultSession(fn) { subscribers.add(fn); return () => subscribers.delete(fn) },
     isVaultSessionUnlocked: () => Boolean(key), getVaultSessionKey: () => key,
