@@ -123,6 +123,7 @@ Example: `Acme-Pro_v2.4.0-beta.7.zip` becomes `acme-pro`. This is why Replace ZI
 | `private-playground-launcher:plugin-recency` | Map of local plugin ID to numeric timestamp. |
 | `private-playground-launcher:theme-recency` | Map of local theme ID to numeric timestamp. |
 | `private-playground-launcher:persisted-sites@<Playground host origin>` | Array of remembered OPFS site IDs for that Playground host (`persistedSitesKey`). OPFS belongs to the host's origin, so a site saved on one host cannot resume on another. |
+| Each saved-site list key followed by `:owners` | Pairs of site ID and owner. Each owner is a JSON string containing the full recipe name, resolved WordPress version and PHP version in an array. |
 | `private-playground-launcher:persisted-sites` | The same list for `https://playground.wordpress.net`, the host before self-hosting; used again only if the launcher is switched back. |
 | `private-playground-launcher:browser-storage-default-v1` | One-time migration marker `1`. |
 | `private-playground-launcher:changelog-seen-version` | Newest version the user opened. |
@@ -189,7 +190,7 @@ When the launcher's `listLicenseMetadata()` read fails, encrypted IndexedDB reco
 ## OPFS WordPress data
 
 - Base path: `private-playground-launcher/sites/`.
-- Site path: normalized recipe name + exact WordPress version + PHP version, max 96 chars.
+- The site folder uses the normalized name and versions. A short code distinguishes other owners within the 96-character limit. The launcher checks ownership even when the code matches.
 - Mountpoint inside Playground: `/wordpress`.
 
 OPFS contains the WordPress filesystem and SQLite-backed site state. It is distinct from recipe/history metadata. Clearing origin data can remove localStorage, IndexedDB, and OPFS.
