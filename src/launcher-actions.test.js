@@ -228,6 +228,22 @@ test('a new draft can replace a newer version after a second yes', async () => {
   assert.equal(store.writes, 3)
 })
 
+test('typing while a save waits still says that a taken name was not saved', async () => {
+  const store = storage()
+  await tab(store).save({ name: 'A', siteTitle: 'Saved' })
+  const locks = controlledLocks()
+  const a = tab(store, locks)
+  a.window.confirm = () => assert.fail('asked about an older draft')
+  await a.update({ name: 'A', siteTitle: 'Draft' })
+  const saving = a.saveCurrent()
+  await a.update({ siteTitle: 'Newer draft' })
+  await locks.finishNext()
+  await saving
+  assert.equal(a.state.error, 'Recipe not saved. A recipe named "A" already exists.')
+  assert.equal(a.state.recipe.siteTitle, 'Newer draft')
+  assert.equal(tab(store).state.records[0].recipe.siteTitle, 'Saved')
+})
+
 test('PG-01: two stale tabs saving distinct recipes keep both after reload', async () => {
   const localStorage = storage()
   const a = tab(localStorage)

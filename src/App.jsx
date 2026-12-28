@@ -1738,7 +1738,10 @@ export default function App() {
         break
       } catch (caught) {
         if (caught.code !== 'RECIPE_NAME_TAKEN') throw caught
-        if (recipeSessionRef.current !== session || recipeEditRef.current !== edit) return
+        if (recipeSessionRef.current !== session || recipeEditRef.current !== edit) {
+          setError(`Recipe not saved. A recipe named "${caught.existingName}" already exists.`)
+          return
+        }
         if (attempt === 4) throw new Error('Recipe not saved. The saved recipe keeps changing. Try again.')
         if (!window.confirm(`A recipe named "${caught.existingName}" already exists. Replace it?`)) {
           setError('Recipe not saved. Try another name.')
