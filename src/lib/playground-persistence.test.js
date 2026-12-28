@@ -44,3 +44,62 @@ test('asks for persistent storage without waiting for the answer', async () => {
   requestPersistentStorage({})
   await new Promise((resolve) => setImmediate(resolve))
 })
+
+test('two tabs claim separate sites for full recipe names and versions under one lock', async () => {
+  const { claimSite, readSiteOwners } = await import('./playground-persistence.js')
+  const data = new Map()
+  let locked = false, calls = 0
+  const storage = {
+    getItem(key) { assert.ok(locked); return data.get(key) ?? null },
+    setItem(key, value) { assert.ok(locked); data.set(key, value) },
+  }
+  let tail = Promise.resolve()
+  const locks = { request(key, run) {
+    assert.equal(key, 'sites')
+    calls++
+    tail = tail.then(() => {
+      locked = true
+      try { return run() } finally { locked = false }
+    })
+    return tail
+  } }
+  const names = ['東京', '京都', 'Shop', 'shop', 'a'.repeat(80) + '!', 'a'.repeat(80) + '?']
+  const recipes = names.map((name) => ({ name, wordpress: '2026.123.456', php: '8.3', storage: 'browser' }))
+  recipes.push({ ...recipes.at(-1), php: '8.4' }, { ...recipes.at(-1), wordpress: '2026.123.457' })
+  const claim = (recipe) => claimSite(recipe, storage, 'sites', locks, () => assert.fail())
+  const ids = await Promise.all(recipes.map(claim))
+  assert.equal(new Set(ids).size, recipes.length)
+  assert.equal(calls, recipes.length)
+  for (const id of ids) assert.match(id, /^[a-z0-9][a-z0-9-]{0,95}$/)
+  assert.deepEqual(await Promise.all(recipes.map(claim)), ids)
+  const owners = readSiteOwners({ getItem: (key) => data.get(key) }, 'sites')
+  assert.match(spinupPersistenceLabel({ recipe: recipes[1] }, new Set([ids[0]]), owners), /^Setup only/)
+  assert.match(spinupPersistenceLabel({ recipe: recipes[1] }, new Set([ids[1]]), owners), /^Saved environment/)
+})
+
+test('earlier sites open silently for My Shop and remember both answers for other names', async () => {
+  const { claimSite } = await import('./playground-persistence.js')
+  for (const [name, accept] of [['My Shop', true], ['A!', true], ['東京', false]]) {
+    const recipe = { name, wordpress: '7.1', php: '8.3', storage: 'browser' }
+    const original = persistedSiteId(recipe)
+    const data = new Map([['sites', JSON.stringify([original])]])
+    const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) }
+    let questions = 0
+    const claim = () => claimSite(recipe, storage, 'sites', undefined, () => { questions++; return accept })
+    const id = await claim()
+    assert.equal(id === original, accept)
+    assert.equal(await claim(), id)
+    assert.equal(questions, name === 'My Shop' ? 0 : 1)
+    assert.equal(data.get('sites'), JSON.stringify([original]))
+  }
+})
+
+test('site owners accept only runtime folder names and preserve unreadable records', async () => {
+  const { claimSite } = await import('./playground-persistence.js')
+  const recipe = { name: 'Shop', wordpress: '7.1', php: '8.3' }
+  const storage = {
+    getItem: (key) => key === 'sites' ? '[]' : JSON.stringify([['../shop', JSON.stringify(['Shop', '7.1', '8.3'])]]),
+    setItem: () => assert.fail(),
+  }
+  assert.throws(() => claimSite(recipe, storage, 'sites'), /owners could not be read/)
+})

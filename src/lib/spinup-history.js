@@ -1,5 +1,5 @@
 import { extractVersionHint, pluginLabelFromFilename, validateRecipe } from './recipe.js'
-import { persistedSiteId } from './playground-persistence.js'
+import { siteIdentity } from './playground-persistence.js'
 
 export const SPINUP_HISTORY_KEY = 'private-playground-launcher:spinup-history'
 export const MAX_SPINUP_HISTORY = 30
@@ -36,7 +36,7 @@ function keepLatestBrowserEnvironment(records) {
   const seen = new Set()
   return records.filter((record) => {
     if (record.recipe.storage !== 'browser') return true
-    const environmentId = persistedSiteId(record.recipe)
+    const environmentId = siteIdentity(record.recipe)
     if (seen.has(environmentId)) return false
     seen.add(environmentId)
     return true

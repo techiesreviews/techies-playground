@@ -105,3 +105,11 @@ test('keeps only the latest launch of the same browser-saved environment', () =>
   assert.equal(relaunched[0].id, 'latest-launch')
   assert.equal(relaunched[0].plugins[0].version, '1.1.0')
 })
+
+test('history keeps a separate browser site for each full recipe name', () => {
+  let records = []
+  for (const name of ['東京', '京都', '東京']) {
+    records = appendSpinup(records, { recipe: { ...recipe, name, storage: 'browser' } })
+  }
+  assert.deepEqual(records.map((record) => record.recipe.name), ['東京', '京都'])
+})

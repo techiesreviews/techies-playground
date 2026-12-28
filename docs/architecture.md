@@ -105,7 +105,7 @@ Important refs are intentionally not state:
 Recipe + local package IDs
   -> validateRecipe and confirm external setup sources when present
   -> resolve `latest` to exact WordPress version
-  -> persistedSiteId
+  -> claimSite for browser storage (check the full name and versions under a Web Lock when available)
   -> buildPlaygroundBlueprint
   -> startPlaygroundWeb
        -> verify running WordPress version with PHP

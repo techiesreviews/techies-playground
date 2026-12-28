@@ -67,7 +67,9 @@ import {
 } from './lib/spinup-history'
 import {
   migrateStorageDefault,
-  persistedSiteId,
+  claimSite,
+  readSiteIds,
+  readSiteOwners,
   persistedSitesKey,
   requestPersistentStorage,
   shouldWarnBeforeUnload,
@@ -659,19 +661,21 @@ const CHANGELOG_ENTRIES = [
 ]
 const CURRENT_CHANGELOG_VERSION = CHANGELOG_ENTRIES[0].version
 
-function readPersistedSites() {
+function historySiteLabel(record) {
   try {
-    const value = JSON.parse(localStorage.getItem(PERSISTED_SITES_KEY))
-    return new Set(Array.isArray(value) ? value.filter((id) => typeof id === 'string') : [])
+    return spinupPersistenceLabel(record, readSiteIds(localStorage, PERSISTED_SITES_KEY), readSiteOwners(localStorage, PERSISTED_SITES_KEY))
   } catch {
-    return new Set()
+    return spinupPersistenceLabel(record, new Set())
   }
 }
 
 function rememberPersistedSite(id) {
-  const sites = readPersistedSites()
-  sites.add(id)
-  localStorage.setItem(PERSISTED_SITES_KEY, JSON.stringify([...sites]))
+  function remember() {
+    const sites = readSiteIds(localStorage, PERSISTED_SITES_KEY)
+    sites.add(id)
+    localStorage.setItem(PERSISTED_SITES_KEY, JSON.stringify([...sites]))
+  }
+  return navigator.locks ? navigator.locks.request(PERSISTED_SITES_KEY, remember) : remember()
 }
 
 function TextField({ id, label, value, onChange, type = 'text' }) {
@@ -2407,18 +2411,22 @@ export default function App() {
     const runtimeRecipe = expectedLatestWordPressVersion
       ? { ...launchedRecipe, wordpress: expectedLatestWordPressVersion }
       : launchedRecipe
-    const siteId = persistedSiteId(runtimeRecipe)
     const scope = createLauncherScope()
     const usesBrowserStorage = launchedRecipe.storage === 'browser'
-    const hasPersistedSite = usesBrowserStorage && readPersistedSites().has(siteId)
-    const mountDescriptor = {
-      device: { type: 'opfs', path: `private-playground-launcher/sites/${siteId}` },
-      mountpoint: '/wordpress',
-      initialSyncDirection: hasPersistedSite ? 'opfs-to-memfs' : 'memfs-to-opfs',
-    }
     setStatus({ running: true, step: 0, message: 'Starting the local WordPress runtime…' })
 
     try {
+      const siteId = usesBrowserStorage
+        ? await claimSite(runtimeRecipe, localStorage, PERSISTED_SITES_KEY, navigator.locks,
+          (question) => window.confirm(question), () => launchId === launchIdRef.current)
+        : null
+      if (launchId !== launchIdRef.current) return
+      const hasPersistedSite = usesBrowserStorage && readSiteIds(localStorage, PERSISTED_SITES_KEY).has(siteId)
+      const mountDescriptor = {
+        device: { type: 'opfs', path: `private-playground-launcher/sites/${siteId}` },
+        mountpoint: '/wordpress',
+        initialSyncDirection: hasPersistedSite ? 'opfs-to-memfs' : 'memfs-to-opfs',
+      }
       if (usesBrowserStorage) requestPersistentStorage(navigator.storage)
       const client = await startPlaygroundWithin({
         isCurrent: () => launchId === launchIdRef.current,
@@ -2458,7 +2466,8 @@ echo 'PLAYGROUND_WORDPRESS_VERSION:' . $wp_version;
       if (usesBrowserStorage && !hasPersistedSite) {
         await client.mountOpfs(mountDescriptor)
         if (launchId !== launchIdRef.current) return
-        rememberPersistedSite(siteId)
+        await rememberPersistedSite(siteId)
+        if (launchId !== launchIdRef.current) return
       }
       clientRef.current = client
       await client.mkdir('/wordpress/wp-content/mu-plugins')
@@ -2855,7 +2864,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
                             record={record}
                             active={activeSpinupId === record.id}
                             missingCount={record.recipe.plugins.filter((id) => !plugins.some((plugin) => plugin.id === id)).length + (record.recipe.theme && !themes.some((theme) => theme.id === record.recipe.theme) ? 1 : 0)}
-                            persistenceLabel={spinupPersistenceLabel(record, readPersistedSites())}
+                            persistenceLabel={historySiteLabel(record)}
                             onChoose={chooseSpinup}
                             onRemove={removeSpinup}
                           />
