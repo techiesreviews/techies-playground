@@ -1377,14 +1377,17 @@ export default function App() {
   const [pluginInstallResults, setPluginInstallResults] = useState({})
   const [liveUpload, setLiveUpload] = useState({ state: 'idle', message: '' })
   const importDroppedPackagesRef = useRef(null)
-  importDroppedPackagesRef.current = importDroppedPackages
+  importDroppedPackagesRef.current = () => {
+    const client = status.step === 4 ? clientRef.current : null
+    return (files, isCurrent) => importDroppedPackages(files, isCurrent, client)
+  }
   const uploadQueueRef = useRef(null)
-  uploadQueueRef.current ??= createPackageUploadQueue(() => importDroppedPackagesRef.current, (caught) => {
+  uploadQueueRef.current ??= createPackageUploadQueue(() => importDroppedPackagesRef.current(), (caught) => {
     if (caught?.name === 'AbortError') return
     const message = 'The upload was saved, but could not be applied to the open site. Start the setup again to retry.'
     setLiveUpload({ state: 'failed', message })
     setError(message)
-  })
+  }, () => ({ launch: launchIdRef.current, client: clientRef.current, draft: recipeSessionRef.current }))
   useEffect(() => registerPackageDrop(window, {
     onActive: setIsDraggingPackages,
     onFiles: uploadQueueRef.current,
@@ -1782,20 +1785,18 @@ export default function App() {
     }
   }
 
-  async function importDroppedPackages(files) {
+  async function importDroppedPackages(files, isCurrent, uploadClient) {
     const failures = []
     let pluginCount = 0
     let themeCount = 0
     const uploadedPlugins = []
-    const uploadLaunchId = launchIdRef.current
-    const uploadClient = status.step === 4 ? clientRef.current : null
     const inOpenSite = showPlayground
-    setError('')
+    if (isCurrent()) setError('')
     for (const [index, file] of files.entries()) {
       const message = `Uploading ${index + 1} of ${files.length}: ${file.name}`
       if (inOpenSite) {
-        if (uploadLaunchId === launchIdRef.current) setLiveUpload({ state: 'uploading', message })
-      } else setUploadMessage(message)
+        if (isCurrent()) setLiveUpload({ state: 'uploading', message })
+      } else if (isCurrent()) setUploadMessage(message)
       try {
         const type = await detectPackageType(file)
         const id = normalizePluginId(file.name)
@@ -1807,15 +1808,16 @@ export default function App() {
           versionHint: extractVersionHint(file.name), savedAt: Date.now(),
         }
         await (type === 'theme' ? saveTheme : savePlugin)(record)
+        if (type === 'theme') themeCount += 1
+        else pluginCount += 1
+        if (!isCurrent()) continue
         setActiveSavedId('')
         setActiveSpinupId('')
         if (type === 'theme') {
-          themeCount += 1
           setThemeRecency((current) => markPluginSelected(current, id))
           recipeEditRef.current += 1
           setRecipe((current) => validateRecipe({ ...current, theme: id, repositoryTheme: '' }))
         } else {
-          pluginCount += 1
           uploadedPlugins.push(record)
           setPluginRecency((current) => markPluginSelected(current, id))
           recipeEditRef.current += 1
@@ -1832,28 +1834,35 @@ export default function App() {
       failures.push(caught.message)
     }
     const summary = `Uploaded ${pluginCount} plugin${pluginCount === 1 ? '' : 's'} and ${themeCount} theme${themeCount === 1 ? '' : 's'} to this browser.`
+    function reportLocalSave() {
+      const saved = pluginCount + themeCount > 0
+      const message = [saved && 'ZIPs saved in this browser only. The site or recipe changed.', ...failures].filter(Boolean).join(' ')
+      setUploadMessage(message)
+      setLiveUpload({ state: saved ? 'local' : 'failed', message })
+    }
+    if (!isCurrent()) return reportLocalSave()
     if (!inOpenSite) setError(failures.join(' '))
     if (!inOpenSite) setUploadMessage(`${summary}${failures.length ? ` ${failures.join(' ')}` : ''}`)
     try {
-      const { failures: installFailures, problems } = await installLiveUploads(uploadedPlugins, uploadClient, uploadLaunchId)
-      if (inOpenSite && uploadLaunchId === launchIdRef.current) {
+      const { failures: installFailures, problems } = await installLiveUploads(uploadedPlugins, uploadClient, isCurrent)
+      if (!isCurrent()) return reportLocalSave()
+      if (inOpenSite) {
         failures.push(...installFailures)
         const messages = [...failures, ...problems]
         setLiveUpload({ state: liveUploadOutcome({ failures, problems, hasClient: Boolean(uploadClient), pluginCount }), message: messages.length ? messages.join(' ') : `${summary}${!uploadClient ? ' Packages pending until next launch.' : themeCount ? ' Theme pending until next launch.' : ''}` })
       }
     } catch (caught) {
-      if (uploadLaunchId !== launchIdRef.current) return
+      if (!isCurrent()) return reportLocalSave()
       throw caught
     }
   }
 
-  async function installLiveUploads(uploadedPlugins, client, launchId) {
+  async function installLiveUploads(uploadedPlugins, client, isCurrent) {
     const outcome = { failures: [], problems: [] }
     const { failures, problems } = outcome
     let installedCount = 0
     let licenseNoticeAdded = false
-    if (!client || client !== clientRef.current || launchId !== launchIdRef.current) return outcome
-    const isCurrent = () => launchId === launchIdRef.current && client === clientRef.current
+    if (!client) return outcome
     for (const [index, plugin] of uploadedPlugins.entries()) {
       if (!isCurrent()) return outcome
       setLiveUpload({ state: 'installing', message: `Installing ${index + 1} of ${uploadedPlugins.length}: ${plugin.label}` })
@@ -3233,7 +3242,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
         <div className="@container grid min-h-0 grid-rows-[minmax(2rem,auto)_1fr] overflow-hidden bg-white">
           {/* Only the normal bar tightens below 384 px; below 20 rem (such as 320 px with 200% text)
               the bar wraps so Close and the close confirmation stay on screen and tappable. */}
-          <div className={`relative z-20 flex min-w-0 items-center gap-1.5 bg-[#1d2327] px-2 text-white max-sm:gap-2.5 ${confirmingPlaygroundClose ? '' : 'max-xs:gap-1'} ${liveUpload.state === 'failed' || liveUpload.state === 'partial' ? 'flex-wrap' : ''} @max-[20rem]:flex-wrap @max-[20rem]:py-1 ${confirmingPlaygroundClose ? '' : '@max-[20rem]:gap-x-1 @max-[20rem]:gap-y-2'}`}>
+          <div className={`relative z-20 flex min-w-0 items-center gap-1.5 bg-[#1d2327] px-2 text-white max-sm:gap-2.5 ${confirmingPlaygroundClose ? '' : 'max-xs:gap-1'} ${liveUpload.state === 'local' || liveUpload.state === 'failed' || liveUpload.state === 'partial' ? 'flex-wrap' : ''} @max-[20rem]:flex-wrap @max-[20rem]:py-1 ${confirmingPlaygroundClose ? '' : '@max-[20rem]:gap-x-1 @max-[20rem]:gap-y-2'}`}>
             {confirmingPlaygroundClose ? (
               <>
                 <p className="min-w-0 flex-1 truncate text-sm/5 font-medium @max-[20rem]:basis-full @max-[20rem]:whitespace-normal">Discard this temporary site?</p>

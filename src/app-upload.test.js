@@ -55,7 +55,7 @@ for (const failure of ['checks', 'navigation']) {
       packagesWithSavedKeys: (records) => new Set((records || []).map((record) => record.pluginId)),
       CHECKS_PLUGIN_PATH: '/checks.php', CHECKS_PLUGIN: '<?php',
     })
-    const { failures, problems } = await install([{ id: 'example', label: 'Example' }], client, 1)
+    const { failures, problems } = await install([{ id: 'example', label: 'Example' }], client, () => true)
     assert.equal(results[0].example.status, 'active')
     assert.equal(failures.length, 0)
     assert.equal(problems.length, 1)
@@ -87,7 +87,7 @@ test('a post-install navigation problem keeps the upload headline accurate and p
     liveUploadOutcome,
   }
   context.installLiveUploads = appFunction('installLiveUploads', context)
-  await appFunction('importDroppedPackages', context)([{ name: 'example.zip', size: 1 }])
+  await appFunction('importDroppedPackages', context)([{ name: 'example.zip', size: 1 }], () => true, client)
   assert.equal(results[0].example.status, 'active')
   assert.equal(uploads.at(-1).state, 'partial')
   assert.match(uploads.at(-1).message, /Installed, but the plugin list could not be opened/)
@@ -105,7 +105,7 @@ test('a tester deactivation error becomes a failed install without opening the p
     clientRef: { current: client }, launchIdRef: { current: 1 },
     setLiveUpload() {}, setPluginInstallResults: (update) => results.push(update({})), installUploadedPlugin,
   })
-  const outcome = await install([{ id: 'query-monitor-pro', filename: 'query-monitor-pro.zip', file: new Blob(['fake']), label: 'Query Monitor Pro' }], client, 1)
+  const outcome = await install([{ id: 'query-monitor-pro', filename: 'query-monitor-pro.zip', file: new Blob(['fake']), label: 'Query Monitor Pro' }], client, () => true)
   assert.equal(results[0]['query-monitor-pro'].status, 'failed')
   assert.equal(results[0]['query-monitor-pro'].message, 'The uploaded plugin could not be installed. Try another ZIP.')
   assert.equal(navigations, 0)
@@ -136,7 +136,7 @@ test('TOOLS-438: open-site plugin install reports unreadable or loading license 
     const outcome = await install([
       { id: 'example', label: 'Example' },
       { id: 'second', label: 'Second' },
-    ], client, 1)
+    ], client, () => true)
     assert.equal(results[0].example.status, 'active', `${label}: first plugin stays active`)
     assert.equal(fillCalls, 0, `${label}: no key fill attempted`)
     assert.equal(outcome.failures.length, 0)
@@ -166,7 +166,7 @@ test('TOOLS-438: open-site plugin install keeps checks waiting without probing F
     setSiteLicensedIds() {},
     watchPages() {},
   })
-  const outcome = await install([{ id: 'example', label: 'Example' }], client, 1)
+  const outcome = await install([{ id: 'example', label: 'Example' }], client, () => true)
   assert.equal(probeCalls, 0)
   assert.deepEqual([...recordedLicensed], ['example'])
   assert.equal(outcome.problems.length, 1)
@@ -195,7 +195,7 @@ test('TOOLS-438: open-site plugin install uses freshly updated licenseStorageRef
     fillSavedLicenseKeys: async (args) => { fillRequests.push(args); return [{ vaultId: 'plugin:example', status: 'activated' }] },
     setLicenseFill() {},
   })
-  const installing = install([{ id: 'example', label: 'Example' }], client, 1)
+  const installing = install([{ id: 'example', label: 'Example' }], client, () => true)
   licenseStorageRef.current = {
     records: [{ id: 'meta-1', pluginId: 'plugin:example', name: 'Example', createdAt: '2026-11-23T00:00:00.000Z' }],
     error: '',
