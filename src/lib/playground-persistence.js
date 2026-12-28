@@ -77,7 +77,9 @@ export function spinupPersistenceLabel(record, persistedSiteIds, owners = new Ma
     return 'Setup only — site changes were temporary'
   }
 
-  return persistedSiteIds.has(siteFor(record.recipe, persistedSiteIds, owners))
+  const id = siteFor(record.recipe, persistedSiteIds, owners)
+  if (id === null) return 'An earlier saved site was found. Launch to choose whether to open it.'
+  return persistedSiteIds.has(id)
     ? 'Saved environment — launch to resume in this browser'
     : 'Setup only — saved site is unavailable in this browser'
 }

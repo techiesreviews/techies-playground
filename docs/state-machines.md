@@ -44,7 +44,7 @@ See `lib/playground-host.test.js`, `launcher-actions.test.js` and `theme-license
 
 ## Sites kept in the browser
 
-`lib/playground-persistence.js` derives a site ID from the recipe name, WordPress version and PHP version. Each host keeps a list of remembered IDs and a separate list of owners. The launcher checks and records the full name and both versions under one Web Lock where available. History uses the same identity and never asks a question.
+`lib/playground-persistence.js` derives a site ID from the recipe name, WordPress version and PHP version. Each host keeps a list of remembered IDs and a separate list of owners. The launcher checks and records the full name and both versions under one Web Lock where available. History uses the same identity and never asks a question. It says when an earlier site still waits for that answer.
 
 An earlier site without an owner opens directly for names made of English letters, digits, spaces and hyphens. For other names, the launcher asks once. Cancel keeps the earlier site and gives the recipe a separate folder. A recipe also gets a separate folder when another recipe owns the original ID. The launcher checks each short code against both lists before using it.
 
