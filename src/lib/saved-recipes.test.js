@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createRecipeLibrary } from './recipe-library.js'
 import { parseSavedRecipes, replaceSavedRecipe, SAVED_RECIPES_KEY, serializeSavedRecipes, updateSavedRecipes, upsertSavedRecipe } from './saved-recipes.js'
 
 test('saves and replaces recipes by their normalized name', () => {
@@ -35,4 +36,36 @@ test('unreadable saved recipe lists report an error and cannot be overwritten', 
   }
   assert.deepEqual(parseSavedRecipes(null), [])
   assert.deepEqual(parseSavedRecipes('[]'), [])
+})
+
+for (const [existing, incoming] of [['A', 'A'], ['Café!', 'CAF'], ['東京', '서울']]) {
+  test(`a new draft named ${incoming} needs permission to replace ${existing}`, async () => {
+    const records = upsertSavedRecipe([], { name: existing }, 'first')
+    let writes = 0
+    const library = createRecipeLibrary({
+      getItem: () => serializeSavedRecipes(records),
+      setItem: () => { writes += 1 },
+    }, null)
+    await assert.rejects(library.save({ name: incoming }), {
+      code: 'RECIPE_NAME_TAKEN', existingName: existing,
+    })
+    assert.equal(writes, 0)
+  })
+}
+
+test('a save checks for names taken while it waited for the storage lock', async () => {
+  let raw = null
+  let writes = 0
+  const library = createRecipeLibrary({
+    getItem: () => raw,
+    setItem: () => { writes += 1 },
+  }, {
+    request(key, write) {
+      assert.equal(key, SAVED_RECIPES_KEY)
+      raw = serializeSavedRecipes(upsertSavedRecipe([], { name: 'A' }))
+      return write()
+    },
+  })
+  await assert.rejects(library.save({ name: 'A' }), { code: 'RECIPE_NAME_TAKEN', existingName: 'A' })
+  assert.equal(writes, 0)
 })

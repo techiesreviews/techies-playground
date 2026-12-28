@@ -59,7 +59,7 @@ export function createRecipeLibrary(storage, locks = globalThis.navigator?.locks
     return record
   }
 
-  function save(candidate, entry = { id: '' }) {
+  function save(candidate, entry = { id: '' }, approvedVersion) {
     const recipe = validateRecipe(candidate)
     const id = normalizePluginId(recipe.name) || 'recipe'
     entry.version ??= clearVersion
@@ -68,6 +68,15 @@ export function createRecipeLibrary(storage, locks = globalThis.navigator?.locks
         if (isRemoved(entry) || (entry.id && !checkCurrent(entry, current))) {
           entry.removed = true
           throw new Error('This saved recipe was removed. Save the draft as a new recipe.')
+        }
+        const destination = current.find((record) => record.id === id)
+        const existingVersion = destination && JSON.stringify(destination)
+        if (destination && entry.id !== id && existingVersion !== approvedVersion) {
+          throw Object.assign(new Error('This recipe name is already in use.'), {
+            code: 'RECIPE_NAME_TAKEN',
+            existingName: destination.recipe.name,
+            existingVersion,
+          })
         }
         return entry.id ? replaceSavedRecipe(current, entry.id, recipe) : upsertSavedRecipe(current, recipe)
       }, locks)

@@ -146,6 +146,16 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.16.3',
+    date: 'December 28, 2026',
+    title: 'Confirm recipe replacements',
+    summary: 'Playground asks before a save or import replaces another recipe.',
+    changes: [
+      'Cancel to keep your draft open and save it under another name.',
+      'If another tab changes the recipe before you replace it, Playground asks again.',
+    ],
+  },
+  {
     version: '0.16.2',
     date: 'December 27, 2026',
     title: 'Debug log and preview safety',
@@ -1431,7 +1441,11 @@ export default function App() {
   ))
   const [editingSavedId, setEditingSavedId] = useState('')
   const recipeEditRef = useRef(0)
-  const recipeSessionRef = useRef({ entry: { id: '' } })
+  const recipeSessionRef = useRef(null)
+  if (!recipeSessionRef.current) {
+    const opened = savedRecipes.find((record) => record.id === activeSavedId)
+    recipeSessionRef.current = { entry: { id: '' }, openedVersion: JSON.stringify(opened) }
+  }
   const [activeSpinupId, setActiveSpinupId] = useState('')
   const [replacementPluginId, setReplacementPluginId] = useState('')
   const [replacementThemeId, setReplacementThemeId] = useState('')
@@ -1716,7 +1730,23 @@ export default function App() {
     const edit = recipeEditRef.current
     const safeRecipe = validateRecipe(candidate)
     const id = normalizePluginId(safeRecipe.name) || 'recipe'
-    const records = await recipeLibraryRef.current.save(safeRecipe, session.entry)
+    let approvedVersion = session.openedVersion
+    let records
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        records = await recipeLibraryRef.current.save(safeRecipe, session.entry, approvedVersion)
+        break
+      } catch (caught) {
+        if (caught.code !== 'RECIPE_NAME_TAKEN') throw caught
+        if (recipeSessionRef.current !== session || recipeEditRef.current !== edit) return
+        if (attempt === 4) throw new Error('Recipe not saved. The saved recipe keeps changing. Try again.')
+        if (!window.confirm(`A recipe named "${caught.existingName}" already exists. Replace it?`)) {
+          setError('Recipe not saved. Try another name.')
+          return
+        }
+        approvedVersion = caught.existingVersion
+      }
+    }
     applySavedRecipes(records)
     if (recipeSessionRef.current !== session) return
     if (recipeEditRef.current !== edit) {
@@ -1724,7 +1754,7 @@ export default function App() {
       return
     }
     recipeEditRef.current += 1
-    recipeSessionRef.current = { entry: { id: '' } }
+    recipeSessionRef.current = { entry: { id: '' }, openedVersion: session.entry.recordVersion }
     setActiveSavedId(id)
     setEditingSavedId('')
     setSelectionMode('recipes')
@@ -1993,7 +2023,9 @@ export default function App() {
       const resolved = await recipeLibraryRef.current.resolve(record)
       applySavedRecipes(resolved.records)
       if (recipeEditRef.current !== request || launchIdRef.current !== launchId || !resolved.record) return null
-      recipeSessionRef.current = { entry: editing ? recipeLibraryRef.current.identity(resolved.record) : { id: '' } }
+      recipeSessionRef.current = editing
+        ? { entry: recipeLibraryRef.current.identity(resolved.record) }
+        : { entry: { id: '' }, openedVersion: JSON.stringify(resolved.record) }
       setRecipe(validateRecipe(resolved.record.recipe))
       setActiveSavedId(resolved.record.id)
       setEditingSavedId(editing ? resolved.record.id : '')

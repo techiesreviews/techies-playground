@@ -52,7 +52,8 @@ export function serializeSavedRecipes(records) {
 }
 
 export async function updateSavedRecipes(storage, update, locks = globalThis.navigator?.locks) {
-  const write = () => {
+  // Return a rejected promise on conflict so Node releases the Web Lock before a retry.
+  const write = async () => {
     const records = update(parseSavedRecipes(storage.getItem(SAVED_RECIPES_KEY)))
     storage.setItem(SAVED_RECIPES_KEY, serializeSavedRecipes(records))
     return records
