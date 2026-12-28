@@ -16,6 +16,7 @@ A recipe's ID comes from its name. For example, “A” and “A!” share an ID
 | Draft or edit | Save | Check the source of an edit first. A removed or changed source stops the write. |
 | Saving | Free destination, current edit under its own ID, or unchanged record the draft came from | Save directly. A rename moves the edited row. |
 | Saving | Another record holds the ID | Write nothing. Release the lock and ask about the saved name. |
+| Saving | Another record holds the ID and the draft changed while waiting | Write nothing, keep the newer draft and say that the recipe was not saved. |
 | Waiting for confirmation | Cancel | Keep the draft and editing state. An import stays open as an unsaved draft. |
 | Waiting for confirmation | Confirm | Read again. Replace only the approved version. A different version needs another answer. After four confirmations, another conflict stops the save. |
 | Saving | Write succeeds | Select the saved row unless a newer action took over. Typing during a save keeps the newer draft. |
