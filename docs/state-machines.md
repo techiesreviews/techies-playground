@@ -36,7 +36,8 @@ In `App.jsx`, `launch` checks the selected ZIPs and license list before opening 
 | Starting | WordPress answers | Install plugins at step 1, then handle the theme and licenses at step 2. |
 | Installing | Finish setup | Run updates when networking allows, then show Ready at step 4. |
 | Starting or installing | Launch fails | Return to setup with the error. |
-| Ready | Export snapshot | Keep the site open and disable export while it runs. |
+| Ready | Export snapshot | Only this launch disables Export while it prepares the ZIP. |
+| Exporting | Site closes | Clear the busy state. A late reply cannot start a download, post a message or enable Export during the next site's export. |
 | Open site | Request close | Ask first for a temporary site past step 0. Cancel keeps the site open. |
 | Open site | Close or confirm close | Abort the launch, end preview replies, clear the frame and return to setup. |
 

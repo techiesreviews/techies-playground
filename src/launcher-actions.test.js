@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { untilAborted } from './lib/playground-host.js'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import * as savedRecipes from './lib/saved-recipes.js'
@@ -1369,3 +1370,43 @@ test('launch asks before locking and mounts a separate saved site after Cancel',
   assert.equal(mount.initialSyncDirection, 'memfs-to-opfs')
   assert.equal(persistence.readSiteOwners(localStorage, 'sites').get(id), persistence.siteIdentity(recipe))
 })
+
+for (const outcome of ['success', 'failure']) {
+  test(`closing during export releases the button and ignores a late ${outcome} on the next site`, async () => {
+    const first = Promise.withResolvers()
+    const second = Promise.withResolvers()
+    const downloads = [], messages = []
+    let busy = false
+    const scope = {
+      clientRef: { current: first }, siteRef: { current: null }, launchIdRef: { current: 1 },
+      launchAbortRef: { current: new AbortController() }, stopPreviewSessionRef: {}, unlockResolveRef: {}, iframeRef: {},
+      window: { requestAnimationFrame() {} }, recipe: { name: 'Site A' }, normalizePluginId: recipes.normalizePluginId,
+      untilAborted, zipWpContent: client => client.promise,
+      URL: { createObjectURL: () => 'blob:example', revokeObjectURL() {} },
+      document: { createElement: () => ({ click() { downloads.push(this.download) } }) },
+      setSnapshotExporting: next => { busy = next }, setBarMessage: message => messages.push(message),
+    }
+    const close = source.slice(source.indexOf('  async function closePlayground('), source.indexOf('  function requestPlaygroundClose('))
+    for (const setter of close.match(/\bset[A-Z]\w+/g)) scope[setter] ??= () => {}
+    const old = handler('exportSiteSnapshot', scope)()
+    assert.equal(busy, true)
+    await handler('closePlayground', scope)()
+    assert.equal(busy, false, 'closing must clear the busy state before the ZIP arrives')
+
+    scope.launchAbortRef.current = new AbortController()
+    scope.clientRef.current = second
+    scope.recipe = { name: 'Site B' }
+    const current = handler('exportSiteSnapshot', scope)()
+    const before = [...messages]
+    if (outcome === 'success') first.resolve(new Uint8Array([1]))
+    else first.reject(new Error('Old export failed'))
+    await old
+    assert.deepEqual(downloads, [])
+    assert.deepEqual(messages, before)
+    assert.equal(busy, true)
+    second.resolve(new Uint8Array([2]))
+    await current
+    assert.deepEqual(downloads, ['site-b-wp-content.zip'])
+    assert.equal(busy, false)
+  })
+}

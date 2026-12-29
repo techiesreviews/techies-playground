@@ -224,7 +224,7 @@ Internal Ctrl/Cmd-click, middle-click, Shift-click, `_blank` links and direct sc
 
 Closing a running temporary environment first asks **Discard this temporary site?** with Keep open and Discard and close actions. Both buttons have at least 44 px tap areas; below 20 rem of shell width (such as 320 px at 200% text) the question takes its own line and the buttons wrap without overflowing or overlapping tap areas. A running temporary environment also installs a browser `beforeunload` warning. Closing a browser-saved site waits for the final write. With Web Locks, a second tab offers **Open it here instead** and **Cancel**. The first tab saves and closes before the next one opens. If saving fails, the site stays open in the first tab. After a failure or ten seconds without an answer, the second tab offers **Try again** and **Cancel**. An older launcher that answers its preview ping must close manually.
 
-Export snapshot downloads `<normalized-recipe-name>-wp-content.zip` using Playground's `zipWpContent` helper.
+Export snapshot downloads `<normalized-recipe-name>-wp-content.zip` using Playground's `zipWpContent` helper. Closing the site while the ZIP is being prepared cancels that download and clears the busy state. A late reply cannot change the next site's status.
 
 Updates at start (step 11b) reach a premium plugin only when it supplies its own updater and its licence is active inside WordPress.
 

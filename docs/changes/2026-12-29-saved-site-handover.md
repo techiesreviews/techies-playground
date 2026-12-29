@@ -31,3 +31,15 @@ The folder and history tests failed first. All 99 affected tests then passed. In
 Waiting forever for a closed frame held up every later upload. Resetting the whole queue could reorder library writes. Instead, the queue stops waiting only for the installation when its launch closes. The ZIP stays in the library.
 
 The test in `src/app-upload.test.js` held the first installation open and found only the first ZIP. After the change both ZIPs reached storage and a late error left the new status untouched. All 87 affected tests passed. In Chromium, `closeUpload` verified the first ZIP in the library and a new plugin file in Site B without a reload.
+
+## Closing during a snapshot export
+
+A closed launch can leave a pending ZIP request. Closing now clears the busy state and cancels that launch's wait. A late reply cannot trigger a download or update the next site's controls.
+
+Both late-reply tests in `src/launcher-actions.test.js` first found Export still busy after Close. All 53 affected tests passed after the change. In Chromium, `closeExport` observed only Site B's download and checked the ZIP signature and name.
+
+## Final checks
+
+- All [nine Chromium checks](../testing.md#chromium-results-on-29-december-2026) passed in one run. Screenshots at 1280 and 390 px showed the messages and buttons without clipping.
+- `npm test` passed all 523 tests with none skipped. Agent Kit's build ran `npm run build` successfully. Vite warned about browser compatibility for Node modules and a JavaScript bundle over 500 kB. Version 0.16.4 matched the changelog and both package files.
+- `kit ux` could not run because this project has no feature list. The browser checks covered Chromium only. No deployment ran.
