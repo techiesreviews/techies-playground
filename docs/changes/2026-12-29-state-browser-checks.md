@@ -1,4 +1,4 @@
-# Prepare browser checks for saved sites and recipes
+# Browser checks for saved sites and recipes
 
 - Date: 2026-12-29
 - Owner: Playground
@@ -9,7 +9,7 @@
 
 ## Context and success criteria
 
-The Node tests cover storage decisions. Checking what survives closing WordPress or switching tabs also needs a browser. Prepare nine checks that can each run alone with a clean profile.
+The Node tests cover storage decisions. Checking what survives closing WordPress or switching tabs also needs a browser. Nine checks can each run alone with a clean profile.
 
 ## Options and implementation
 
@@ -24,7 +24,12 @@ A command-line WordPress boot cannot exercise the launcher's tabs. The [browser 
 | npm test with Chromium unavailable | 500 passed, 16 skipped, 0 failed |
 | npm run build | Passed |
 | Browser script with --list and --prepare | Listed nine checks, recognized the plugin ZIP and built the test launcher |
+| switchZips | Site B got neither ZIP |
+| distinctSites | 東京 and 京都 kept separate saved sites and history rows |
+| earlierSite | Open restored the earlier site, Cancel started a new one and kept both |
+| replaceRecipe | Cancel kept the first recipe and the draft, confirming replaced one recipe |
+| vaultReset | The reset waited for the other tab and reported success once |
 
 ## Result and documentation
 
-Kept the harness and added its commands to [testing](../testing.md). This records preparation only. Chromium and the WordPress interactions still need a separate run.
+Kept the harness and added its commands to [testing](../testing.md). The five checks above ran in Chromium against a real WordPress 7.2.
