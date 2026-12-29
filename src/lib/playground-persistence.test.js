@@ -50,7 +50,7 @@ test('two tabs claim separate sites for full recipe names and versions under one
   const data = new Map()
   let locked = false, calls = 0
   const storage = {
-    getItem(key) { assert.ok(locked); return data.get(key) ?? null },
+    getItem(key) { return data.get(key) ?? null },
     setItem(key, value) { assert.ok(locked); data.set(key, value) },
   }
   let tail = Promise.resolve()
@@ -118,4 +118,46 @@ test('a damaged saved-site list or owner list stays untouched and offers a tempo
       })
     }
   }
+})
+
+test('a site claimed while the question is open keeps its new owner', async () => {
+  const { claimSite, readSiteOwners, siteIdentity } = await import('./playground-persistence.js')
+  const recipe = { name: '東京', wordpress: '7.1', php: '8.3' }
+  const base = persistedSiteId(recipe)
+  const other = siteIdentity({ ...recipe, name: '大阪' })
+  const data = new Map([['sites', JSON.stringify([base])]])
+  let requests = 0
+  const storage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) }
+  const locks = { request(key, run) { requests++; return run() } }
+  const id = await claimSite(recipe, storage, 'sites', locks, () => {
+    assert.equal(requests, 0)
+    data.set('sites:owners', JSON.stringify([[base, other]]))
+    return true
+  })
+  assert.equal(requests, 1)
+  assert.notEqual(id, base)
+  const owners = readSiteOwners(storage, 'sites')
+  assert.equal(owners.get(base), other)
+  assert.equal(owners.get(id), siteIdentity(recipe))
+})
+
+test('an earlier site that appears while waiting for the lock also asks outside it', async () => {
+  const { claimSite } = await import('./playground-persistence.js')
+  const recipe = { name: '東京', wordpress: '7.1', php: '8.3' }
+  const base = persistedSiteId(recipe)
+  let locked = false, questions = 0
+  const data = new Map()
+  const storage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) }
+  const locks = { request(key, run) {
+    data.set(key, JSON.stringify([base]))
+    locked = true
+    try { return run() } finally { locked = false }
+  } }
+  const id = await claimSite(recipe, storage, 'sites', locks, () => {
+    questions++
+    assert.equal(locked, false)
+    return false
+  })
+  assert.equal(questions, 1)
+  assert.notEqual(id, base)
 })

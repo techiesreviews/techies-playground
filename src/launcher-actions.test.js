@@ -1308,3 +1308,40 @@ test('TOOLS-438: launch after refreshing a newly saved key requests vault unlock
   await launchFn(recipes.validateRecipe({ name: 'With new key', wordpress: '6.8', storage: 'temporary', plugins: ['sample-plugin'] }))
   assert.equal(unlockRequested, 1, 'launch uses refreshed live license metadata and requests vault unlock')
 })
+
+test('launch asks before locking and mounts a separate saved site after Cancel', async () => {
+  const persistence = await import('./lib/playground-persistence.js')
+  const { readMarkerLine } = await import('./lib/output-marker.js')
+  const recipe = recipes.validateRecipe({ name: '東京', storage: 'browser', wordpress: '7.2', networking: false })
+  const base = persistence.persistedSiteId(recipe)
+  const localStorage = storage()
+  localStorage.setItem('sites', JSON.stringify([base]))
+  const steps = []
+  let mount, error
+  const runtime = {
+    ...recipes, ...persistence, readMarkerLine, localStorage, PERSISTED_SITES_KEY: 'sites',
+    window: { confirm(question) { steps.push(question); return false }, location: { href: 'http://localhost/' } },
+    navigator: { locks: { request(key, run) { steps.push(key); return run() } } },
+    licenseStorageRef: { current: { records: [] } }, keysBlockLaunch: () => false, packagesWithSavedKeys: () => new Set(),
+    resolveCheckPlugins: value => value, checksInSetup: () => [], plugins: [], themes: [],
+    launchIdRef: { current: 0 }, launchAbortRef: { current: null }, launchedRecipeRef: { current: null },
+    createLauncherScope: () => 'test', PLAYGROUND_READY_TIMEOUT_MS: 1000, iframeRef: { current: null },
+    startPlaygroundWithin: async () => ({
+      run: async () => ({ text: 'PLAYGROUND_WORDPRESS_VERSION:7.2' }),
+      mountOpfs: async descriptor => { mount = descriptor },
+      mkdir() {}, writeFile() {}, goTo() {},
+    }),
+    rememberPersistedSite: id => steps.push(id), clientRef: { current: null }, stopPreviewSessionRef: { current: null },
+    buildPreviewPlugin: () => '', hostPreviewSession() {}, saveSpinupHistory() {},
+  }
+  for (const setter of source.slice(source.indexOf('  async function launch(')).match(/\bset[A-Z]\w+/g)) runtime[setter] = () => {}
+  runtime.setError = value => { error = value }
+  await handler('launch', runtime)(recipe)
+  assert.equal(error, '')
+  assert.match(steps[0], /Open the earlier saved site.*東京/)
+  const id = mount.device.path.split('/').at(-1)
+  assert.deepEqual(steps, [steps[0], 'sites', id])
+  assert.ok(id.startsWith(base + '-'))
+  assert.equal(mount.initialSyncDirection, 'memfs-to-opfs')
+  assert.equal(persistence.readSiteOwners(localStorage, 'sites').get(id), persistence.siteIdentity(recipe))
+})

@@ -48,7 +48,7 @@ export function readSiteIds(storage, key) {
   return new Set(readSiteList(storage, key, validSiteId))
 }
 
-function siteFor(recipe, ids, owners, confirm) {
+function siteFor(recipe, ids, owners, openEarlier) {
   const identity = siteIdentity(recipe)
   for (const [id, owner] of owners) {
     if (owner === identity) return id
@@ -56,8 +56,8 @@ function siteFor(recipe, ids, owners, confirm) {
   const base = persistedSiteId(recipe)
   if (!owners.has(base)) {
     if (!ids.has(base) || /^[a-zA-Z0-9 -]+$/.test(recipe.name)) return base
-    if (!confirm) return null
-    if (confirm(`Open the earlier saved site for “${recipe.name}”? Cancel starts a new site and keeps the earlier one.`)) return base
+    if (openEarlier === undefined) return null
+    if (openEarlier) return base
   }
 
   // The code keeps the path short. The owner check decides whether it is available.
@@ -71,18 +71,28 @@ function siteFor(recipe, ids, owners, confirm) {
   throw new Error('Could not choose a site folder.')
 }
 
-export function claimSite(recipe, storage, key, locks, confirm, isCurrent = () => true) {
+export async function claimSite(recipe, storage, key, locks, confirm, isCurrent = () => true) {
+  if (!isCurrent()) return null
+  const ask = () => confirm(`Open the earlier saved site for “${recipe.name}”? Cancel starts a new site and keeps the earlier one.`)
+  const earlier = siteFor(recipe, readSiteIds(storage, key), readSiteOwners(storage, key)) === null
+  let openEarlier = earlier ? ask() : undefined
+
   function claim() {
     if (!isCurrent()) return null
     const owners = readSiteOwners(storage, key)
-    const id = siteFor(recipe, readSiteIds(storage, key), owners, confirm)
-    if (!owners.has(id)) {
+    const id = siteFor(recipe, readSiteIds(storage, key), owners, openEarlier)
+    if (id !== null && !owners.has(id)) {
       owners.set(id, siteIdentity(recipe))
       storage.setItem(key + ':owners', JSON.stringify([...owners]))
     }
     return id
   }
-  return locks ? locks.request(key, claim) : claim()
+  const reserve = () => locks ? locks.request(key, claim) : claim()
+  const id = await reserve()
+  if (id !== null || !isCurrent()) return id
+  // An earlier site appeared while we waited. The lock has been released.
+  openEarlier = ask()
+  return reserve()
 }
 
 export function spinupPersistenceLabel(record, persistedSiteIds, owners = new Map()) {
