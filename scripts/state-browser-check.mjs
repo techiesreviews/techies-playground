@@ -37,6 +37,7 @@ async function serveRuntime(request, response) {
     assets.delete(pathname)
     throw error
   })
+  if (asset.status !== 200) assets.delete(pathname)
   response.writeHead(asset.status, { 'Content-Type': asset.type })
   response.end(request.method === 'HEAD' ? undefined : asset.body)
 }
