@@ -3,8 +3,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
 import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js'
 import { chromium } from 'playwright'
 import { build, preview } from 'vite'
@@ -34,12 +32,24 @@ async function serveRuntime(request, response) {
   if (!['GET', 'HEAD'].includes(request.method) || /^\/(scope:|cors-proxy|proxy|\/)/i.test(pathname)) {
     return response.writeHead(403).end()
   }
-  const asset = await fetch('https://preview-wp.techies.tools' + pathname, {
-    method: request.method, redirect: 'error', signal: AbortSignal.timeout(90000),
+  if (!assets.has(pathname)) assets.set(pathname, loadAsset(pathname))
+  const asset = await assets.get(pathname).catch(error => {
+    assets.delete(pathname)
+    throw error
   })
-  response.writeHead(asset.status, { 'Content-Type': asset.headers.get('content-type') || 'application/octet-stream' })
-  if (asset.body) await pipeline(Readable.fromWeb(asset.body), response)
-  else response.end()
+  response.writeHead(asset.status, { 'Content-Type': asset.type })
+  response.end(request.method === 'HEAD' ? undefined : asset.body)
+}
+
+// Every check starts with an empty browser, so keep each runtime file for the next one.
+const assets = new Map()
+async function loadAsset(pathname) {
+  const asset = await fetch('https://preview-wp.techies.tools' + pathname, { redirect: 'error', signal: AbortSignal.timeout(90000) })
+  return {
+    status: asset.status,
+    type: asset.headers.get('content-type') || 'application/octet-stream',
+    body: Buffer.from(await asset.arrayBuffer()),
+  }
 }
 
 // Keep the test handles out of dist and the shipped launcher. The app still starts
@@ -192,6 +202,13 @@ async function writeMarker(page) {
   await page.evaluate(path => window.stateCheck.clientRef.current.writeFile(path, 'first site'), marker)
   assert.ok(await hasMarker(page))
 }
+async function saved(page, id) {
+  for (let i = 0; i < 40; i++) {
+    if (await directory(page, id, 'read').catch(() => '') === 'first site') return
+    await page.waitForTimeout(250)
+  }
+  throw new Error('The marker never reached browser storage')
+}
 const hasMarker = page => page.evaluate(path => window.stateCheck.clientRef.current.fileExists(path), marker)
 
 async function distinctSites(page) {
@@ -225,6 +242,8 @@ async function earlierSite(page) {
   await page.locator('#recipe-name').fill('東京')
   await launch(page)
   await writeMarker(page)
+  // Playground copies files to browser storage a moment later. Close only once this one is there.
+  await saved(page, (await stored(page, sites))[0])
   await closeSite(page)
   for (const open of [true, false]) {
     // Older launchers recorded the directory but no owner.
@@ -402,7 +421,9 @@ async function run(browser, name) {
     console.log('PASS', name, result)
   } catch (error) {
     process.exitCode = 1
-    console.error('FAIL', name, error.message)
+    // The line inside the check says which step failed.
+    const steps = error.stack?.split('\n').filter(line => line.includes('state-browser-check.mjs')).join('\n')
+    console.error('FAIL', name, error.message + '\n' + steps)
     for (const page of context.pages()) {
       if (page.isClosed()) continue
       const messages = await page.locator('[role=alert], [aria-live=polite]').allTextContents()
