@@ -6,7 +6,7 @@ Use this guide to trace what happens when someone saves a recipe, starts a site 
 
 `App.jsx` tracks the draft, the selected row and whether the user chose Edit. `lib/recipe-library.js` queues actions on each saved recipe. `lib/saved-recipes.js` reads the latest list at write time, under a Web Lock when available.
 
-Compare full names after trimming and Unicode NFC normalization. Keep case and punctuation. A free name gets the short ID derived from it, or `recipe` if that would be empty. When another name uses that ID, try numbered suffixes until one is free. For example, 東京 and 大阪 can use `recipe` and `recipe-2`. A matching name keeps its stored ID. The library compares the whole saved record, including the save time, when checking permission to replace it.
+Compare full names after trimming. Keep case and punctuation. A free name gets the short ID derived from it, or `recipe` if that would be empty. When another name uses that ID, try numbered suffixes until one is free. For example, 東京 and 大阪 can use `recipe` and `recipe-2`. A matching name keeps its stored ID. The library compares the whole saved record, including the save time, when checking permission to replace it.
 
 | From | Action | Result |
 | --- | --- | --- |
