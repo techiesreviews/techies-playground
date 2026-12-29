@@ -554,6 +554,7 @@ export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSav
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const firstFieldRef = useRef(null)
+  const cancelResetRef = useRef(null)
   const openRef = useRef(true)
   const [openingRecords] = useState(() => keyRecords)
   const [replacementId, setReplacementId] = useState(() => keyRecords?.length === 1 ? keyRecords[0].id : '')
@@ -635,6 +636,11 @@ export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSav
     if (document.getElementById('license-manager-title')) return
     if (vaultState !== 'checking' && (!sessionKey || verifiedKey === sessionKey)) firstFieldRef.current?.focus()
   }, [vaultState, sessionKey, verifiedKey])
+
+  useEffect(() => {
+    if (document.getElementById('license-manager-title')) return
+    if (reset === 'blocked' || reset === 'pending') cancelResetRef.current?.focus()
+  }, [reset])
 
   async function unlockForChoice() {
     if (busy) return
@@ -738,7 +744,7 @@ export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSav
       <p role="status" className="text-base/7 text-neutral-600 sm:text-sm/6">
         {reset === 'blocked' ? 'The reset will finish when you close the other Playground tabs.' : 'Resetting the vault…'}
       </p>
-      <button type="button" className="min-h-11 rounded-lg px-3 text-neutral-800" onClick={onCancel}>Cancel</button>
+      <button ref={cancelResetRef} type="button" onClick={onCancel} className="relative rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50">Cancel</button>
     </div>
   )
   if (saveFailure) return (
