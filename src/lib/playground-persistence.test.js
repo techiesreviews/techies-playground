@@ -117,6 +117,25 @@ test('sites that version 0.15.1 saved under both spellings keep their own folder
   }
 })
 
+test('either spelling finds the one folder that version 0.15.1 saved', async () => {
+  const { claimSite } = await import('./playground-persistence.js')
+  for (const [other, own, folder] of [['NFD', 'NFC', 'caf-7-1-8-3'], ['NFC', 'NFD', 'cafe-7-1-8-3']]) {
+    for (const accept of [true, false]) {
+      const data = new Map([['sites', JSON.stringify([folder])]])
+      const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) }
+      let questions = 0
+      const open = (form) => claimSite({ name: 'Café'.normalize(form), wordpress: '7.1', php: '8.3' }, storage, 'sites', undefined, () => { questions++; return accept })
+      const id = await open(other)
+      assert.equal(questions, 1)
+      assert.equal(id === folder, accept)
+      assert.equal(await open(other), id)
+      assert.equal(questions, 1, 'the answer is remembered')
+      if (accept) assert.equal(await open(own), folder)
+      assert.equal(data.get('sites'), JSON.stringify([folder]))
+    }
+  }
+})
+
 test('starting a new site next to an earlier spelling is remembered and keeps both folders', async () => {
   const { claimSite } = await import('./playground-persistence.js')
   const data = new Map([['sites', '["caf-7-1-8-3","cafe-7-1-8-3"]']])

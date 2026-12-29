@@ -15,7 +15,7 @@ This updates [recipe replacement](2026-12-28-recipe-replacement.md), [site owner
 
 Asking about every shared short ID would make people change valid names. Compare full names and give each new one a free ID. Keep the existing record format. A draft number lets the queue follow the same draft across saves. Read both site lists again after the user answers. Wait for the browser to finish resetting the vault before opening the forms.
 
-Unicode can store the same name in two ways, for example "é" as one character or as a letter plus an accent. Recipes and saved sites now both treat these as one name. Version 0.15.1 could save a separate folder for each spelling. Those folders and their history rows stay apart, and the launcher asks once before it opens an earlier one. Add key can be cancelled while a reset waits.
+Unicode can store the same name in two ways, for example "é" as one character or as a letter plus an accent. Recipes and saved sites now both treat these as one name. Version 0.15.1 could save a separate folder for each spelling. Those folders and their history rows stay apart, and the launcher asks once before it opens an earlier one. If only one spelling has a folder, both spellings find it. Add key can be cancelled while a reset waits.
 
 Commit `388cb34` removed four browser checks: `closeUpload`, `closeExport`, `sharedSite` and `missingFiles`. They test behavior that this version does not have yet. They return with the change that adds it.
 
