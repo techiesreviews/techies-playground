@@ -11,22 +11,27 @@ const source = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
 const licensePanel = readFileSync(new URL('./LicensePanel.jsx', import.meta.url), 'utf8')
 const form = licensePanel.slice(licensePanel.indexOf('function AddKeyForm('), licensePanel.indexOf('export function KeyPlusIcon('))
 const compiled = transformSync(`${form}\nglobalThis.Form = AddKeyForm`, { loader: 'jsx' }).code
+const manager = licensePanel.slice(licensePanel.indexOf('function LicenseManager('), licensePanel.indexOf('function LicenseFillLine('))
+const compiledManager = transformSync(`${manager}\nglobalThis.Form = LicenseManager`, { loader: 'jsx' }).code
 const rows = ['a', 'b'].map(id => ({ id, name: 'Private name', pluginId: 'theme:same', createdAt: '2026-12-15' }))
-function mount(readMetadata, initial = rows) {
+function mount(readMetadata, initial = rows, manager = false) {
+  let reset = 'idle', statusReads = 0
   let focused, rejectSave = false, writeGate, managerOpen = false
   const values = [], effects = [], subscribers = new Set()
   let cursor, pending, key = null, cancelled = false, records = initial, saved
   const context = {
-    document: { getElementById: id => id === 'license-manager-title' && managerOpen },
+    AbortController, window: new EventTarget(), useLayoutEffect() {},
+    KeyIcon: () => null, XMarkIcon: () => null, LockOpenIcon: () => null,
+    document: { addEventListener() {}, removeEventListener() {}, getElementById: id => id === 'license-manager-title' && managerOpen },
     React, Error, inputClassName: '', licenseRecordLabel, LockClosedIcon: () => null,
     Select: ({ children, ...props }) => React.createElement('select', props, children),
     useState(initial) { const i = cursor++; if (!(i in values)) values[i] = typeof initial === 'function' ? initial() : initial; return [values[i], next => { values[i] = next; }] },
     useRef(initial) { const [ref] = context.useState({ current: initial }); return ref },
-    subscribeReset() {}, getResetState: () => 'idle', useSyncExternalStore: (_, read) => read(),
-    useEffect(fn, deps) { const i = cursor++; if (!effects[i] || deps.some((v, j) => v !== effects[i].deps[j])) pending.push(() => { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() } }) },
+    subscribeReset() {}, getResetState: () => reset, clearResetResult() { reset = 'idle' }, useSyncExternalStore: (_, read) => read(),
+    useEffect(fn, deps) { const i = cursor++; if (!deps || !effects[i] || deps.some((v, j) => v !== effects[i].deps[j])) pending.push(() => { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() } }) },
     subscribeVaultSession(fn) { subscribers.add(fn); return () => subscribers.delete(fn) },
     isVaultSessionUnlocked: () => Boolean(key), getVaultSessionKey: () => key,
-    getLicenseVaultStatus: async () => ({ initialized: true }), listLicenseMetadata: readMetadata || (async () => records),
+    getLicenseVaultStatus: async () => { statusReads++; return { initialized: !manager } }, listLicenseMetadata: readMetadata || (async () => records),
     unlockVaultSessionIfCurrent: async () => { throw new Error('The master password is incorrect.') },
     addLicense: async (_, data) => {
       if (writeGate) await writeGate
@@ -34,7 +39,7 @@ function mount(readMetadata, initial = rows) {
       saved = data
     }, saveIfCurrent: async (fn, current) => { await fn(); return current() },
   }
-  runInNewContext(compiled, context)
+  runInNewContext(manager ? compiledManager : compiled, context)
   const props = { plugin: { id: 'same', label: 'Package' }, kind: 'theme', keyRecords: initial, onCancel: () => { cancelled = true }, onSaved: () => {}, onSavedElsewhere: () => {} }
   function render() { cursor = 0; pending = []; const tree = context.Form(props)
     for (const field of nodes(tree, 'input')) {
@@ -43,7 +48,7 @@ function mount(readMetadata, initial = rows) {
     pending.forEach(fn => fn()); return tree }
   async function settle() { for (let i = 0; i < 6; i++) { render(); await Promise.resolve() } return render() }
   function nodes(tree, type) { if (!tree || typeof tree !== 'object') return []; return [...(tree.type === type ? [tree] : []), ...React.Children.toArray(tree.props?.children).flatMap(child => nodes(child, type))] }
-  return { settle, nodes,
+  return { settle, nodes, reset(state) { reset = state }, statusReads: () => statusReads,
     failStorage() {
       context.addLicense = async () => { throw new Error('Storage unavailable.') }
       context.listLicenseMetadata = async () => { throw new Error('Read failed.') }
@@ -211,4 +216,26 @@ test('cancel restores the theme button when Licenses is closed', async () => {
   m.nodes(form, 'button').at(-1).props.onClick()
   await Promise.resolve()
   assert.equal(m.focused(), 'add-theme-key-button-same')
+})
+
+test('the manager waits for reset, then separates the result from the new form and reads status once', async () => {
+  const panel = mount(undefined, [], true)
+  panel.reset('blocked')
+  const waiting = panel.html(await panel.settle())
+  assert.match(waiting, /The reset will finish when you close the other Playground tabs/)
+  assert.doesNotMatch(waiting, /<form|<input/)
+  assert.equal(panel.statusReads(), 0)
+  panel.reset('success')
+  const finished = panel.html(await panel.settle())
+  assert.equal(panel.statusReads(), 1)
+  assert.match(finished, /<div class="[^"]*grid gap-4[^"]*"><p role="status" class="[^"]*text-base\/7[^"]*sm:text-sm\/6[^"]*">Vault reset complete[.]<\/p><form/)
+})
+
+test('Add key waits for a blocked reset without opening the vault', async () => {
+  const form = mount(undefined, [])
+  form.reset('blocked')
+  const waiting = form.html(await form.settle())
+  assert.match(waiting, /The reset will finish when you close the other Playground tabs/)
+  assert.doesNotMatch(waiting, /<input/)
+  assert.equal(form.statusReads(), 0)
 })

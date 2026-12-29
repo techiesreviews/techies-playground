@@ -373,9 +373,9 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
           </button>
         </div>
 
-        <div className="overflow-y-auto p-4">
-          {resetResult === 'success' && <p role="status" className="text-sm/6 text-teal-800">Vault reset complete.</p>}
-          {resetResult === 'error' && <p role="alert" className="text-sm/6 text-red-700">The vault could not be reset.</p>}
+        <div className="grid gap-4 overflow-y-auto p-4">
+          {resetResult === 'success' && <p role="status" className="text-base/7 text-teal-800 sm:text-sm/6">Vault reset complete.</p>}
+          {resetResult === 'error' && <p role="alert" className="text-base/7 text-red-700 sm:text-sm/6">The vault could not be reset.</p>}
           {resetting ? (
             <p role="status" className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">
               {reset === 'blocked' ? 'The reset will finish when you close the other Playground tabs.' : 'Resetting the vault…'}
@@ -615,7 +615,7 @@ export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSav
   }, [sessionKey, saveFailure, busy, openingRecords, kind, plugin.id, onCancel, onSavedElsewhere])
 
   useEffect(() => {
-    if (vaultState !== 'checking') return undefined
+    if (vaultState !== 'checking' || reset === 'blocked' || reset === 'pending') return undefined
     let active = true
     getLicenseVaultStatus()
       .then(({ initialized }) => {
@@ -629,7 +629,7 @@ export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSav
     return () => {
       active = false
     }
-  }, [vaultState])
+  }, [vaultState, reset])
 
   useEffect(() => {
     if (document.getElementById('license-manager-title')) return
