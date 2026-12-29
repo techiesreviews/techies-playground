@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      live_commit:
+        description: Full ID of the commit the live launcher was built from. Only used while the site has no release.json.
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -19,9 +24,11 @@ jobs:
     if: >-
       github.repository == 'techiesreviews/techies-playground' &&
       github.actor == 'techiesreviews' &&
+      github.ref == 'refs/heads/main' &&
       vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
     uses: ./.github/workflows/deploy-site.yml
     with:
       environment: production
+      live_commit: ${{ inputs.live_commit }}
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

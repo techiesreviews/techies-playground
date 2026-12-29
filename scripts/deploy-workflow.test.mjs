@@ -129,10 +129,41 @@ test('both launchers are built from our own commits, without secrets', async () 
   // The live site is read by the script that only compares, never by a download to disk.
   assert.doesNotMatch(build, /curl|wget/)
   const steps = readSteps(build).map(({ text }) => text)
-  const order = ['launcher-release.mjs live', 'git worktree add --detach', 'check --url "$LAUNCHER_URL" --dir "$RUNNER_TEMP/live-launcher/dist"', 'launcher-release.mjs assemble', 'actions/upload-artifact']
+  const order = ['launcher-release.mjs live', 'launcher-release.mjs same-worker --old-commit "$LIVE_COMMIT"', 'git worktree add --detach', 'check --url "$LAUNCHER_URL" --dir "$RUNNER_TEMP/live-launcher/dist"', 'launcher-release.mjs assemble', 'actions/upload-artifact']
     .map((text) => steps.findIndex((step) => step.includes(text)))
   assert.ok(order.every((index, i) => index !== -1 && (i === 0 || index > order[i - 1])), `steps in order: ${order}`)
   assert.match(build, /if-no-files-found: error\n/)
+})
+
+test('the old and the new launcher are built for the same host', async () => {
+  const build = readJobs(await readFile(workflowPath, 'utf8'))['launcher-build']
+  assert.deepEqual([...build.matchAll(/^( *)VITE_PLAYGROUND_ORIGIN: (.+)$/gm)].map(([, indent, value]) => [indent.length, value]), [[6, '${{ needs.settings.outputs.playground_origin }}']])
+  assert.equal(build.match(/VITE_PLAYGROUND_ORIGIN/g).length, 1, 'no step changes it')
+  assert.equal(build.match(/npm run build\n/g).length, 2)
+})
+
+test('worker.js and wrangler.jsonc are all that decides how the launcher is served', async () => {
+  const read = (name) => readFile(new URL(`../${name}`, import.meta.url), 'utf8')
+  assert.doesNotMatch(await read('worker.js'), /\bimport\b|\brequire\b/, 'the comparison would miss an imported file')
+  const settings = await read('wrangler.jsonc')
+  assert.match(settings, /"main": "worker\.js"/)
+  assert.doesNotMatch(settings, /"(build|base_dir|alias|rules)"\s*:/)
+})
+
+test('a manual run can name the live commit, on the right branch only, and cannot choose anything else', async () => {
+  const site = await readFile(workflowPath, 'utf8')
+  assert.match(site, /\n {6}live_commit:\n(?: {8}.+\n)*? {8}required: false\n/)
+  // Read once, as a value and never as a command.
+  assert.deepEqual(site.match(/^.*inputs\.live_commit.*$/gm).map((line) => line.trim()), ['GIVEN_COMMIT: ${{ inputs.live_commit || github.event.before }}'])
+  const build = readSteps(readJobs(site)['launcher-build'])
+  assert.match(build.find(({ text }) => text.includes('GIVEN_COMMIT:')).text, /launcher-release\.mjs live --url "\$LAUNCHER_URL" --fallback="\$GIVEN_COMMIT"/)
+  for (const [file, branch, environment] of [['deploy.yml', 'main', 'production'], ['deploy-preview.yml', 'dev', 'preview']]) {
+    const caller = await readFile(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8')
+    assert.match(caller, new RegExp(`\\n    branches:\\n      - ${branch}\\n`))
+    assert.ok(caller.includes(`github.ref == 'refs/heads/${branch}' &&`), `${file} releases ${branch} only`)
+    assert.deepEqual(caller.slice(caller.indexOf('workflow_dispatch:'), caller.indexOf('\npermissions:')).match(/^ {6}\w+:/gm), ['      live_commit:'])
+    assert.ok(caller.includes(`      environment: ${environment}\n      live_commit: \${{ inputs.live_commit }}\n`))
+  }
 })
 
 test('the launcher deploys the old page with all files, checks, and only then the new page', async () => {
@@ -160,9 +191,10 @@ test('the launcher deploys the old page with all files, checks, and only then th
   assert.doesNotMatch(launcher, /continue-on-error/)
 })
 
-// Follows the launcher job with made-up results: `fails(name)` says which steps fail. A
-// deploy that fails, for example without a key, changes nothing.
-function followLauncher(steps, fails) {
+// A simulation: follows the text of the launcher job with made-up results. `fails(name)` says
+// which steps fail. A deploy that fails, for example without a key, changes nothing. A run
+// stops in `cancelledAt`, by hand or out of time: GitHub then skips every `failure()` step.
+function followLauncher(steps, fails, cancelledAt = null, deployed = false) {
   const state = { live: 'old page', dist: 'nothing', failed: false }
   const outcome = {}
   for (const { name, text } of steps) {
@@ -173,6 +205,10 @@ function followLauncher(steps, fails) {
       : !state.failed
     if (id) outcome[id] = runs ? (fails(name) ? 'failure' : 'success') : 'skipped'
     if (!runs) continue
+    if (name === cancelledAt) {
+      if (deployed && text.includes('cloudflare/wrangler-action')) state.live = state.dist
+      return { ...state, failed: true }
+    }
     if (fails(name)) { state.failed = true; continue }
     if (text.includes('cloudflare/wrangler-action')) state.live = state.dist
     const from = /use --from launcher-release\/(\w+)/.exec(text)?.[1]
@@ -192,6 +228,25 @@ test('whichever step fails, also without a key, the old page is live and the run
   }
   const deploys = new Set(steps.filter(({ text }) => text.includes('cloudflare/wrangler-action')).map(({ name }) => name))
   assert.equal(followLauncher(steps, (name) => deploys.has(name)).live, 'old page', 'no deploy works without a key')
+})
+
+test('wherever a run is cancelled or runs out of time, a complete page is live', async () => {
+  const steps = readSteps(readJobs(await readFile(workflowPath, 'utf8')).launcher)
+  const at = (name, deployed) => followLauncher(steps, () => false, name, deployed).live
+  const final = steps.findIndex(({ text }) => /^ {8}id: final$/m.test(text))
+  const regular = steps.filter(({ text }) => !/^ {8}if: /m.test(text))
+  assert.ok(final > 0 && regular.length > 6)
+  for (const { name } of regular) {
+    const index = steps.findIndex((step) => step.name === name)
+    assert.equal(at(name, false), index > final ? 'new page' : 'old page', name)
+    assert.equal(at(name, true), index >= final ? 'new page' : 'old page', `${name}, after its deploy`)
+  }
+  // Both pages come with the named files of both versions: see launcher-release.test.mjs, also
+  // for the next run. The way back can be cancelled too: then the new page stays.
+  const check = steps[final + 1].name
+  for (const { name } of steps.filter(({ text }) => /^ {8}if: /m.test(text))) {
+    assert.ok(['old page', 'new page'].includes(followLauncher(steps, (step) => step === check, name).live), name)
+  }
 })
 
 test('the launcher job has time for every deploy, every check and the way back', async () => {

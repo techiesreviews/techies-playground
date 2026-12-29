@@ -44,8 +44,22 @@ file wins.
   launcher is rebuilt from its own commit (`/release.json` names it) and must match the live files;
   until it does, the Playground host is not deployed either.
   A failure after the new page went out puts the old page back by itself; the job then stays red.
-  Before a release, note the live Worker version of `playground` and `playground-wp`: these are the
-  way back by hand.
+  Before a release, note the live Worker version of `playground` and `playground-wp` (for the
+  preview `playground-preview` and `playground-wp-preview`): these are the way back by hand.
+- **The run cannot find the live launcher's commit, or its rebuild does not match:** nothing was
+  deployed. This can happen while the site has no `/release.json`: before the first release in two
+  steps when an earlier run failed or was cancelled, and after a way back by hand to an older
+  version. Start the same workflow by hand on its own branch (`main` for the live site, `dev` for
+  the preview) with `live_commit`: the full ID of the commit the live launcher was built from. The
+  run checks that commit as always: earlier than this release, rebuilt, and equal to the live
+  files. When the site has a `/release.json`, that file decides and `live_commit` is not used.
+- **A changed Worker:** both steps run with this release's `worker.js` and `wrangler.jsonc`. When
+  one of them differs from the live commit's, the run stops before any deploy, on the preview too.
+  Then release that change alone first, by hand, only when Lex asks for it: take a commit that has
+  the live launcher's files and only the changed Worker or settings, build it, check that the build
+  equals the live files (`scripts/launcher-release.mjs check`), try the live page with it on the
+  preview, note the version to go back to, and deploy. Then start the workflow by hand with that
+  commit as `live_commit`.
 - `.github/workflows/deploy-preview.yml` does the same for every push to `dev`:
   <https://preview-wp.techies.tools> and <https://preview-play.techies.tools>. No workflow is
   triggered by pull requests, so `kit pr` has no checks to wait for: a change's first CI result is
