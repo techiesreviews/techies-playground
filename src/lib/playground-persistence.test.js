@@ -77,6 +77,21 @@ test('two tabs claim separate sites for full recipe names and versions under one
   assert.match(spinupPersistenceLabel({ recipe: recipes[1] }, new Set([ids[1]]), owners), /^Saved environment/)
 })
 
+test('both Unicode spellings of a name open the same saved site', async () => {
+  const { claimSite, readSiteOwners } = await import('./playground-persistence.js')
+  for (const name of ['ガイド', 'Café']) {
+    const data = new Map()
+    const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) }
+    const claim = (spelling) => claimSite({ name: spelling, wordpress: '7.1', php: '8.3' }, storage, 'sites', undefined, () => assert.fail())
+    const id = await claim(name.normalize('NFC'))
+    data.set('sites', JSON.stringify([id]))
+    const imported = { name: name.normalize('NFD'), wordpress: '7.1', php: '8.3', storage: 'browser' }
+    assert.notEqual(imported.name, name.normalize('NFC'))
+    assert.equal(await claim(imported.name), id)
+    assert.match(spinupPersistenceLabel({ recipe: imported }, new Set([id]), readSiteOwners(storage, 'sites')), /^Saved environment/)
+  }
+})
+
 test('history says when an earlier site is waiting for an answer', () => {
   const recipe = { name: '東京', wordpress: '7.1', php: '8.3', storage: 'browser' }
   const id = persistedSiteId(recipe)
