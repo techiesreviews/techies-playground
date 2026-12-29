@@ -1615,3 +1615,17 @@ test('saving and waiting dialogs use the shared reduced-motion spinner', () => {
     assert.ok(source.includes(`message: '${text}', busy: true`))
   }
 })
+
+test('files that reappear during a rebuild stop the launch before mounting or writing', async () => {
+  const replies = [{ missing: true }, {}]
+  const state = await savedLaunch({
+    inspect: () => replies.shift(),
+    choose: dialog => { if (dialog.action === 'Start a new site') dialog.onAction() },
+  })
+  assert.deepEqual(replies, [])
+  assert.equal(state.starts, 1)
+  assert.equal(state.mounts, 0)
+  assert.equal(state.remembered, 0)
+  assert.equal(state.error, 'Saved files appeared while WordPress was starting. Launch again to open them.')
+  assert.equal(state.releases, 1)
+})
