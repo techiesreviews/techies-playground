@@ -105,3 +105,11 @@ test('a chosen duplicate from an older launcher updates only the version opened'
   assert.equal(rows[0].id, second.id)
   assert.deepEqual(rows[1], first)
 })
+
+test('a full-length base that already ends in the first suffix leaves room for another ID', () => {
+  const name = 'x'.repeat(62) + '-2'
+  const original = upsertSavedRecipe([], { name })
+  const [copy, first] = upsertSavedRecipe(original, { name: name + '!' })
+  assert.equal(first.id, name)
+  assert.equal(copy.id, 'x'.repeat(62) + '-3')
+})
