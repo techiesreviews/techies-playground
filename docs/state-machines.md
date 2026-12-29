@@ -70,11 +70,13 @@ A Web Lock covers one site ID on one Playground host. The short lock on the list
 | Free | Nobody | The first tab to get the lock checks the saved files before mounting. |
 | Held here | Only this tab | This tab keeps the lock while starting, editing and saving the site. |
 | Held in another tab | Only the other tab | This tab offers Open it here instead or Cancel. It has no running site. |
-| Asked to hand over | Only the current holder | The requesting tab waits up to ten seconds. Cancel or a timeout ends the wait. Try again makes a new request. |
-| Handing over | Only the holder, to finish work | Stop new work, finish the running request and wait for Playground to save and detach the files. If saving fails, keep the lock for another try. |
+| Asked to hand over | Only the current holder | The requesting tab waits up to ten seconds for a reply. Cancel or silence ends the wait. Try again makes a new request. |
+| Handing over | Only the holder, to finish work | The reply stops the deadline. The requester shows that the first tab is saving and still offers Cancel. The holder finishes the running request, saves and detaches the files. If saving fails, keep the lock for another try. |
+| Requester cancels or disappears during the save | Only the tab that gets the lock | After saving, the original tab releases the lock and immediately asks for it back without queuing. If no waiter took it, reconnect the saved files and resume editing. A connection error offers Close and leaves the saved files intact. |
+| Startup and final save both fail | Nobody | Stop progress and show the startup error with Close without saving. Keep the lock until the user closes. |
 | Save failed | Only the original holder | Keep its site and lock. Tell both tabs the save failed. The requester can try again or cancel. In the holder, Keep open and Escape leave the site running. Close without saving ends it. |
-| Save takes over 15 seconds | Only the original holder | Keep waiting and offer Close without saving. A save that finishes later still closes the site normally. |
-| Taken over | Only the new holder | The old tab closes the site and reports a confirmed save. The new tab reads the saved site only after the browser grants the lock. |
+| Save takes over 15 seconds | Only the original holder | Keep waiting and offer Close without saving. Escape leaves the choice visible. A late save follows the same transfer or close rules. |
+| Taken over | Only the new holder | The old tab closes the site and reports a confirmed save. OK and Escape return focus to Launch. The new tab reads the saved site only after the browser grants the lock. |
 | Holder gone | Nobody until the next grant | The browser releases the lock when the tab disappears. The next holder can open whatever reached storage. |
 
 An older launcher has no Web Lock. If its preview channel answers for this site's saved session, leave the site there and ask the user to close that tab. A silent channel cannot rule out a frozen tab or an older launch that has yet to save its session. Close older tabs before switching versions.
@@ -83,7 +85,7 @@ Closing normally also waits for the last write. A message between tabs can ask f
 
 ## Uploading ZIPs
 
-`lib/package-upload.js` queues each batch from the picker or drop area. The queue captures the launch number, client and draft number when the user adds files. Choosing or editing a saved row, selecting history or importing a recipe changes the draft number. Starting a site changes the launch number. Saving keeps both numbers. After a switch, the remaining ZIPs still go into browser storage. The launcher reports this and skips selection and installation for the new target. In `App.jsx`, a batch moves from idle to uploading. Stored plugins can move on to installing in the active site. Themes wait for the next launch. The control reports saved, complete, partial or failed. After a switch, it says "Saved in browser" for files kept locally. The next batch can run after a failure. Close ends the wait for installation as soon as the launch stops. It leaves local ZIP writes in order. A late install result cannot change the next site's controls.
+`lib/package-upload.js` queues each batch from the picker or drop area. The queue captures the launch number, client and draft number when the user adds files. Choosing or editing a saved row, selecting history or importing a recipe changes the draft number. Starting a site changes the launch number. Saving keeps both numbers. After a switch, the remaining ZIPs still go into browser storage. The launcher reports this and skips selection and installation for the new target. In `App.jsx`, a batch moves from idle to uploading. Stored plugins can move on to installing in the active site. Themes wait for the next launch. The control reports saved, complete, partial or failed. A recipe change in the same launch shows "Saved in browser" for files kept locally. Closing during installation reports the saved ZIPs on setup. A new launch clears the notice. The next batch can run after a failure. Close ends the wait for installation as soon as the launch stops. It leaves local ZIP writes in order. A late install result cannot change the next site's controls.
 
 See `lib/package-upload.test.js`, `app-upload.test.js` and `launcher-actions.test.js`.
 
