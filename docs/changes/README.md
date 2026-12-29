@@ -155,3 +155,6 @@ Prefer, in order:
 - [2026-12-24-playground-3-1-72-query-monitor.md](2026-12-24-playground-3-1-72-query-monitor.md) — Playground 3.1.72 (app 0.15.1), because Query Monitor 4.2 stopped every admin page on 3.1.65.
 - [2026-12-27-remove-setup-hints.md](2026-12-27-remove-setup-hints.md) covers shorter setup forms and the license count at launch.
 - [2026-12-27-setup-safety.md](2026-12-27-setup-safety.md) covers ZIP privacy, preview tab safety and the debug log choice.
+- [Recipe replacement](2026-12-28-recipe-replacement.md) covers the choice to replace a saved recipe or keep the draft.
+- [ZIP uploads, saved sites and vault resets](2026-12-28-site-ownership-and-vault-reset.md) covers switching drafts, choosing a site and waiting for another tab.
+- [Browser checks](2026-12-29-state-browser-checks.md) records the five Chromium checks for these flows.
