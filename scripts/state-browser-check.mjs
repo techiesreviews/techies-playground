@@ -71,7 +71,7 @@ async function prepare() {
         const ref = 'const clientRef = useRef(null)'
         assert.ok(source.includes(ref), 'Could not find the Playground client reference')
         return "import * as checkVault from './lib/license-vault.js'\n" +
-          source.replace(ref, ref + '\n  window.stateCheck = { clientRef, vault: checkVault }')
+          source.replace(ref, ref + '\n  window.stateCheck = { clientRef, vault: checkVault, getPlugin }')
       },
     }],
   })
@@ -181,6 +181,7 @@ async function switchZips(page) {
 
 async function closeUpload(page) {
   await nextSite(page, 'upload')
+  assert.equal(await page.evaluate(async () => (await window.stateCheck.getPlugin('state-first'))?.filename), 'state-first.zip')
   await drop(page, await plugin('state-third'))
   await page.waitForFunction(() => document.querySelector('[aria-label="WordPress Playground"]')?.textContent.includes('Added: Uploaded 1 plugin'))
   assert.ok(await page.evaluate(() => window.stateCheck.clientRef.current.fileExists('/wordpress/wp-content/plugins/state-third/state-third.php')))

@@ -25,3 +25,9 @@ The first tab waits for a final PHP request and for Playground's `unmountOpfs` t
 The index can outlive the files. A database error alone cannot tell the launcher what remains. The read-only host check now looks for a missing or empty directory before mounting. It checks again before copying a new site. The launcher never deletes a folder.
 
 The folder and history tests failed first. All 99 affected tests then passed. In Chromium, `missingFiles` declined the prompt and found the original history and no recreated directory. Accepting kept the same site ID and history row. A new edit survived closing and reopening. With a deliberately failing plugin, the existing site kept its marker and the launcher offered no replacement.
+
+## Closing during a ZIP installation
+
+Waiting forever for a closed frame held up every later upload. Resetting the whole queue could reorder library writes. Instead, the queue stops waiting only for the installation when its launch closes. The ZIP stays in the library.
+
+The test in `src/app-upload.test.js` held the first installation open and found only the first ZIP. After the change both ZIPs reached storage and a late error left the new status untouched. All 87 affected tests passed. In Chromium, `closeUpload` verified the first ZIP in the library and a new plugin file in Site B without a reload.
