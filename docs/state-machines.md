@@ -6,7 +6,7 @@ Use this guide to trace what happens when someone saves a recipe, starts a site 
 
 `App.jsx` tracks the draft, the selected row and whether the user chose Edit. `lib/recipe-library.js` queues actions on each saved recipe. `lib/saved-recipes.js` reads the latest list at write time, under a Web Lock when available.
 
-A recipe's ID comes from its name. For example, “A” and “A!” share an ID. Names that yield an empty ID share the fallback `recipe`. The library compares the whole saved record, including the save time, when checking permission to replace it.
+Compare full names after trimming and Unicode NFC normalization. Keep case and punctuation. A free name gets the short ID derived from it, or `recipe` if that would be empty. When another name uses that ID, try numbered suffixes until one is free. For example, 東京 and 大阪 can use `recipe` and `recipe-2`. A matching name keeps its stored ID. The library compares the whole saved record, including the save time, when checking permission to replace it.
 
 | From | Action | Result |
 | --- | --- | --- |
@@ -15,15 +15,15 @@ A recipe's ID comes from its name. For example, “A” and “A!” share an ID
 | Any draft | Import a valid file and accept any external setup warning | Open a new draft and try to save it. |
 | Draft or edit | Save | Check the source of an edit first. A removed or changed source stops the write. |
 | Saving | Free destination, current edit under its own ID, or unchanged record the draft came from | Save directly. A rename moves the edited row. |
-| Saving | Another record holds the ID | Write nothing. Release the lock and ask about the saved name. |
-| Saving | Another record holds the ID and the draft changed while waiting | Write nothing, keep the newer draft and say that the recipe was not saved. |
+| Saving | Another record has the same full name | Write nothing. Release the lock and ask about the saved name. |
+| Saving | Another record has the same full name and the draft changed while waiting | Write nothing, keep the newer draft and say that the recipe was not saved. |
 | Waiting for confirmation | Cancel | Keep the draft and editing state. An import stays open as an unsaved draft. |
 | Waiting for confirmation | Confirm | Read again. Replace only the approved version. A different version needs another answer. After four confirmations, another conflict stops the save. |
 | Saving | Write succeeds | Select the saved row unless a newer action took over. Typing during a save keeps the newer draft. |
 | Saved row | Remove | Wait for pending changes to that row and check its version before removal. |
 | Any | Another tab clears storage | Invalidate earlier entries and refresh the list after pending actions settle. |
 
-Tests in `lib/saved-recipes.test.js` cover names that share an ID and a name taken while waiting for the lock. `launcher-actions.test.js` covers confirmation, cancellation, imports, repeated saves, changes between confirmations and queued row actions.
+Tests in `lib/saved-recipes.test.js` cover different names with the same base ID and a name taken while waiting for the lock. `launcher-actions.test.js` covers confirmation, cancellation, imports, repeated saves, changes between confirmations and queued row actions.
 
 ## Starting and closing a test site
 
@@ -46,11 +46,12 @@ See `lib/playground-host.test.js`, `launcher-actions.test.js` and `theme-license
 
 `lib/playground-persistence.js` derives a site ID from the recipe name, WordPress version and PHP version. Each host keeps a list of remembered IDs and a separate list of owners. The launcher checks and records the full name and both versions under one Web Lock where available. History uses the same identity and never asks a question. It says when an earlier site still waits for that answer.
 
-An earlier site without an owner opens directly for names made of English letters, digits, spaces and hyphens. For other names, the launcher asks once. Cancel keeps the earlier site and gives the recipe a separate folder. A recipe also gets a separate folder when another recipe owns the original ID. The launcher checks each short code against both lists before using it.
+An earlier site without an owner opens directly for names made of English letters, digits, spaces and hyphens. For other names, the launcher asks before taking the lock. It reads both lists again inside the lock. If the question first becomes necessary there, release the lock, ask and recheck. Cancel keeps the earlier site and gives the recipe a separate folder. A recipe also gets a separate folder when another recipe owns the original ID. The launcher checks each short code against both lists before using it.
 
 | Choice | Start | Result |
 | --- | --- | --- |
 | Temporary | Start WordPress | Run in memory. |
+| Browser, unreadable site or owner list | Stop before writing | Keep both lists and explain how to launch a temporary site or clear site data. |
 | Browser, new ID | Complete initial setup and mount the files | Copy the site into browser storage and remember its ID. |
 | Browser, remembered ID | Mount the saved files at startup | Load them into memory and skip one-time setup. |
 
@@ -58,7 +59,7 @@ See `lib/playground-persistence.test.js` for site IDs, storage choices and histo
 
 ## Uploading ZIPs
 
-`lib/package-upload.js` queues each batch from the picker or drop area. The queue captures the launch, client and draft when the user adds files. After a switch, the remaining ZIPs still go into browser storage. The launcher reports this and skips selection and installation for the new target. In `App.jsx`, a batch moves from idle to uploading. Stored plugins can move on to installing in the active site. Themes wait for the next launch. The control reports saved, complete, partial or failed. The next batch can run after a failure.
+`lib/package-upload.js` queues each batch from the picker or drop area. The queue captures the launch number, client and draft number when the user adds files. Choosing or editing a saved row, selecting history or importing a recipe changes the draft number. Starting a site changes the launch number. Saving keeps both numbers. After a switch, the remaining ZIPs still go into browser storage. The launcher reports this and skips selection and installation for the new target. In `App.jsx`, a batch moves from idle to uploading. Stored plugins can move on to installing in the active site. Themes wait for the next launch. The control reports saved, complete, partial or failed. After a switch, it says "Saved in browser" for files kept locally. The next batch can run after a failure.
 
 See `lib/package-upload.test.js`, `app-upload.test.js` and `launcher-actions.test.js`.
 
@@ -73,10 +74,10 @@ See `lib/package-upload.test.js`, `app-upload.test.js` and `launcher-actions.tes
 | Open | Save | Check the vault and key list before writing. |
 | Open | Lock | Clear the session and invalidate pending unlocks. |
 | Existing vault | Confirm reset | Lock the vault and pause creation and saves across the tab. |
-| Resetting | Another tab holds the database open | Explain when the reset will finish. Closing the panel leaves the request running. |
-| Resetting or waiting | Browser reports success or failure | Show the result, refresh the vault status and allow writes again. Success also refreshes the key list. |
+| Resetting | Another tab holds the database open | Licenses and Add key hide their forms and explain when the reset will finish. Closing the panel leaves the request running. |
+| Resetting or waiting | Browser reports success or failure | Show the result, refresh the vault status and allow writes again. Success also refreshes the key list. Failure includes the browser's reason. |
 
-See `lib/license-vault.test.js` and `lib/vault-session.test.js`.
+See `lib/license-vault.test.js`, `lib/vault-session.test.js` and `theme-license-lifecycle.test.js`.
 
 ## List of saved keys
 
