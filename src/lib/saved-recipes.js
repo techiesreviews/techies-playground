@@ -50,8 +50,8 @@ export function parseSavedRecipes(serialized) {
 
 export function planRecipeSave(records, recordId, candidate, approvedVersion, savedAt = new Date().toISOString()) {
   const recipe = validateRecipe(candidate)
-  const fullName = recipe.name.trim().normalize('NFC')
-  const matches = records.filter(row => row.recipe.name.trim().normalize('NFC') === fullName)
+  const fullName = recipe.name.trim()
+  const matches = records.filter(row => row.recipe.name.trim() === fullName)
   // Older launchers can leave two rows with the same name. Prefer the one opened.
   const destination = matches.find(row => row.id === recordId) ||
     (approvedVersion && matches.find(row => JSON.stringify(row) === approvedVersion)) ||

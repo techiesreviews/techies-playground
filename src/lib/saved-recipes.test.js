@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRecipeLibrary } from './recipe-library.js'
 import { parseSavedRecipes, replaceSavedRecipe, SAVED_RECIPES_KEY, serializeSavedRecipes, updateSavedRecipes, upsertSavedRecipe } from './saved-recipes.js'
+import { validateRecipe } from './recipe.js'
 
 test('saves and replaces recipes by their normalized name', () => {
   const first = upsertSavedRecipe([], { name: 'Unblock stack', plugins: ['unblock'] }, 'first')
@@ -38,7 +39,7 @@ test('unreadable saved recipe lists report an error and cannot be overwritten', 
   assert.deepEqual(parseSavedRecipes('[]'), [])
 })
 
-for (const [existing, incoming] of [['A', 'A'], ['Café!', ' Cafe\u0301! '], ['東京', ' 東京 ']]) {
+for (const [existing, incoming] of [['A', 'A'], ['Café!', ' Café! '], ['東京', ' 東京 ']]) {
   test(`a new draft named ${incoming} needs permission to replace ${existing}`, async () => {
     const records = upsertSavedRecipe([], { name: existing }, 'first')
     let writes = 0
@@ -112,4 +113,13 @@ test('a full-length base that already ends in the first suffix leaves room for a
   const [copy, first] = upsertSavedRecipe(original, { name: name + '!' })
   assert.equal(first.id, name)
   assert.equal(copy.id, 'x'.repeat(62) + '-3')
+})
+
+test('two Unicode spellings of a name keep a recipe and a site each', async () => {
+  const { siteIdentity } = await import('./playground-persistence.js')
+  const [first, second] = ['NFC', 'NFD'].map(form => validateRecipe({ name: 'ガイド'.normalize(form), plugins: [] }))
+  const rows = upsertSavedRecipe(upsertSavedRecipe([], first), second)
+  assert.deepEqual(rows.map(row => row.recipe.name), [second.name, first.name])
+  assert.notEqual(rows[0].id, rows[1].id)
+  assert.notEqual(siteIdentity(first), siteIdentity(second))
 })
