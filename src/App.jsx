@@ -154,7 +154,7 @@ const CHANGELOG_ENTRIES = [
     summary: 'Playground asks before a save or import replaces another recipe.',
     changes: [
       'ZIPs stay in this browser if you switch sites or recipes during an upload.',
-      'Recipes with different names keep separate saved sites, including names in any alphabet.',
+      'Different recipe names keep separate recipes and saved sites in any alphabet.',
       'If another Playground tab holds the vault open, the reset waits until you close that tab.',
       'Cancel to keep your draft open and save it under another name.',
       'If another tab changes the recipe before you replace it, Playground asks again.',
@@ -1739,7 +1739,6 @@ export default function App() {
   async function saveRecipeToLibrary(candidate, replaceId = '', session = { entry: { id: replaceId } }) {
     const edit = recipeEditRef.current
     const safeRecipe = validateRecipe(candidate)
-    const id = normalizePluginId(safeRecipe.name) || 'recipe'
     let approvedVersion = session.openedVersion
     let records
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -1768,7 +1767,7 @@ export default function App() {
     }
     recipeEditRef.current += 1
     recipeSessionRef.current = { entry: { id: '' }, openedVersion: session.entry.recordVersion }
-    setActiveSavedId(id)
+    setActiveSavedId(session.entry.id)
     setEditingSavedId('')
     setSelectionMode('recipes')
   }

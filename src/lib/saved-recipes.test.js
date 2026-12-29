@@ -38,7 +38,7 @@ test('unreadable saved recipe lists report an error and cannot be overwritten', 
   assert.deepEqual(parseSavedRecipes('[]'), [])
 })
 
-for (const [existing, incoming] of [['A', 'A'], ['Café!', 'CAF'], ['東京', '서울']]) {
+for (const [existing, incoming] of [['A', 'A'], ['Café!', ' Cafe\u0301! '], ['東京', ' 東京 ']]) {
   test(`a new draft named ${incoming} needs permission to replace ${existing}`, async () => {
     const records = upsertSavedRecipe([], { name: existing }, 'first')
     let writes = 0
@@ -68,4 +68,40 @@ test('a save checks for names taken while it waited for the storage lock', async
   })
   await assert.rejects(library.save({ name: 'A' }), { code: 'RECIPE_NAME_TAKEN', existingName: 'A' })
   assert.equal(writes, 0)
+})
+
+test('short IDs stay unique even when another name uses the first suffix', () => {
+  for (const [first, second] of [['Shop', 'Shop!'], ['Café!', 'CAF'], ['東京', '서울'], ['a'.repeat(65), 'a'.repeat(66)]]) {
+    const start = upsertSavedRecipe([], { name: first })
+    const [, original] = upsertSavedRecipe(start, { name: second })
+    assert.deepEqual(original, start[0])
+    const [taken] = upsertSavedRecipe(start, { name: second })
+    const records = upsertSavedRecipe([{ ...taken, recipe: { name: 'Third' } }, ...start], { name: second })
+    assert.equal(new Set(records.map(row => row.id)).size, 3)
+    assert.ok(records[0].id.length <= 64)
+  }
+})
+
+test('legacy rows with duplicate or absent IDs keep their own contents after a write', () => {
+  const rows = parseSavedRecipes(JSON.stringify([
+    { id: 'recipe', recipe: { name: '東京' } },
+    { id: 'recipe', recipe: { name: '大阪' } },
+    { recipe: { name: '서울' } },
+    { id: 'recipe-2', recipe: { name: 'Shop' } },
+  ]))
+  assert.equal(new Set(rows.map(row => row.id)).size, 4)
+  assert.equal(rows[3].id, 'recipe-2')
+  const updated = upsertSavedRecipe(rows, { name: '大阪', siteTitle: 'New' })
+  assert.equal(updated[0].id, rows[1].id)
+  assert.deepEqual(parseSavedRecipes(serializeSavedRecipes(updated)).map(row => row.recipe.name), ['大阪', '東京', '서울', 'Shop'])
+})
+
+test('a chosen duplicate from an older launcher updates only the version opened', async () => {
+  const first = upsertSavedRecipe([], { name: '東京' })[0]
+  const second = { ...first, id: 'recipe-2' }
+  let raw = serializeSavedRecipes([first, second])
+  const library = createRecipeLibrary({ getItem: () => raw, setItem: (_, value) => { raw = value } }, null)
+  const rows = await library.save({ name: '東京', siteTitle: 'New' }, undefined, JSON.stringify(second))
+  assert.equal(rows[0].id, second.id)
+  assert.deepEqual(rows[1], first)
 })

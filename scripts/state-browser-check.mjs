@@ -254,7 +254,16 @@ async function replaceRecipe(page) {
   await answer(page, /Site A.*Replace it/, true, upload)
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))[0].recipe.php === '8.5', SAVED_RECIPES_KEY)
   assert.equal((await stored(page, SAVED_RECIPES_KEY)).length, 1)
-  return 'Cancel kept the original and both drafts. Confirming the import replaced one recipe.'
+  for (const name of ['東京', '大阪']) {
+    await page.locator('#recipe-name').fill(name)
+    await save()
+    await button(page, 'Start ' + name).waitFor()
+  }
+  await page.reload()
+  const records = await stored(page, SAVED_RECIPES_KEY)
+  assert.deepEqual(records.map(row => row.recipe.name), ['大阪', '東京', 'Site A'])
+  assert.equal(new Set(records.map(row => row.id)).size, 3)
+  return 'Cancel kept both drafts. Confirming replaced Site A. 東京 and 大阪 survived a reload.'
 }
 
 async function vaultReset(page) {

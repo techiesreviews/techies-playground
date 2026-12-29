@@ -3,16 +3,27 @@ import { normalizePluginId, validateRecipe } from './recipe.js'
 export const SAVED_RECIPES_KEY = 'private-playground-launcher:saved-recipes'
 export const SAVED_RECIPES_READ_ERROR = 'Saved recipes could not be read. Stored data was kept.'
 
+function availableId(name, used) {
+  const base = normalizePluginId(name) || 'recipe'
+  if (!used.has(base)) return base
+  for (let number = 2; number <= used.size + 1; number++) {
+    const suffix = '-' + number
+    const id = base.slice(0, 64 - suffix.length).replace(/-$/, '') + suffix
+    if (!used.has(id)) return id
+  }
+  throw new Error('Could not choose a recipe ID.')
+}
+
 export function parseSavedRecipes(serialized) {
   if (serialized == null) return []
   try {
     const records = JSON.parse(serialized)
     if (!Array.isArray(records)) throw new Error(SAVED_RECIPES_READ_ERROR)
-    return records.flatMap((record) => {
+    const valid = records.flatMap((record) => {
       try {
         if (!record || typeof record !== 'object') return []
         return [{
-          id: String(record.id || normalizePluginId(record.recipe?.name || '') || 'recipe'),
+          id: String(record.id || ''),
           savedAt: String(record.savedAt || ''),
           recipe: validateRecipe(record.recipe),
         }]
@@ -20,27 +31,41 @@ export function parseSavedRecipes(serialized) {
         return []
       }
     })
+    // Reserve all explicit IDs before assigning missing or repeated ones.
+    const reserved = new Set(valid.map(row => row.id))
+    const seen = new Set()
+    for (const row of valid) {
+      if (!row.id || seen.has(row.id)) {
+        row.id = availableId(row.recipe.name, reserved)
+        reserved.add(row.id)
+      }
+      seen.add(row.id)
+    }
+    return valid
   } catch {
     throw new Error(SAVED_RECIPES_READ_ERROR)
   }
 }
 
-export function upsertSavedRecipe(records, candidate, savedAt = new Date().toISOString()) {
+export function planRecipeSave(records, recordId, candidate, approvedVersion, savedAt = new Date().toISOString()) {
   const recipe = validateRecipe(candidate)
-  const id = normalizePluginId(recipe.name) || 'recipe'
-  return [
-    { id, savedAt, recipe },
-    ...records.filter((record) => record.id !== id),
-  ]
+  const fullName = recipe.name.trim().normalize('NFC')
+  const matches = records.filter(row => row.recipe.name.trim().normalize('NFC') === fullName)
+  // Older launchers can leave two rows with the same name. Prefer the one opened.
+  const destination = matches.find(row => row.id === recordId) ||
+    (approvedVersion && matches.find(row => JSON.stringify(row) === approvedVersion)) ||
+    matches[0]
+  const remaining = records.filter(row => row.id !== recordId && row !== destination)
+  const id = destination?.id ?? availableId(recipe.name, new Set(remaining.map(row => row.id)))
+  return { destination, records: [{ id, savedAt, recipe }, ...remaining] }
 }
 
-export function replaceSavedRecipe(records, recordId, candidate, savedAt = new Date().toISOString()) {
-  const recipe = validateRecipe(candidate)
-  const id = normalizePluginId(recipe.name) || 'recipe'
-  return [
-    { id, savedAt, recipe },
-    ...records.filter((record) => record.id !== recordId && record.id !== id),
-  ]
+export function upsertSavedRecipe(records, candidate, savedAt) {
+  return replaceSavedRecipe(records, '', candidate, savedAt)
+}
+
+export function replaceSavedRecipe(records, recordId, candidate, savedAt) {
+  return planRecipeSave(records, recordId, candidate, undefined, savedAt).records
 }
 
 export function serializeSavedRecipes(records) {

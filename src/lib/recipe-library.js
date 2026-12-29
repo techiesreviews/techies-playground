@@ -1,5 +1,5 @@
-import { normalizePluginId, validateRecipe } from './recipe.js'
-import { parseSavedRecipes, replaceSavedRecipe, SAVED_RECIPES_KEY, SAVED_RECIPES_READ_ERROR, updateSavedRecipes, upsertSavedRecipe } from './saved-recipes.js'
+import { validateRecipe } from './recipe.js'
+import { parseSavedRecipes, planRecipeSave, SAVED_RECIPES_KEY, SAVED_RECIPES_READ_ERROR, updateSavedRecipes } from './saved-recipes.js'
 
 export function createRecipeLibrary(storage, locks = globalThis.navigator?.locks) {
   const inFlight = new Set()
@@ -61,7 +61,6 @@ export function createRecipeLibrary(storage, locks = globalThis.navigator?.locks
 
   function save(candidate, entry = { id: '' }, approvedVersion) {
     const recipe = validateRecipe(candidate)
-    const id = normalizePluginId(recipe.name) || 'recipe'
     entry.version ??= clearVersion
     return enqueue(entry, async () => {
       const records = await updateSavedRecipes(storage, (current) => {
@@ -69,20 +68,21 @@ export function createRecipeLibrary(storage, locks = globalThis.navigator?.locks
           entry.removed = true
           throw new Error('This saved recipe was removed. Save the draft as a new recipe.')
         }
-        const destination = current.find((record) => record.id === id)
+        const { destination, records: next } = planRecipeSave(current, entry.id, recipe, approvedVersion)
         const existingVersion = destination && JSON.stringify(destination)
-        if (destination && entry.id !== id && existingVersion !== approvedVersion) {
+        if (destination && entry.id !== destination.id && existingVersion !== approvedVersion) {
           throw Object.assign(new Error('This recipe name is already in use.'), {
             code: 'RECIPE_NAME_TAKEN',
             existingName: destination.recipe.name,
             existingVersion,
           })
         }
-        return entry.id ? replaceSavedRecipe(current, entry.id, recipe) : upsertSavedRecipe(current, recipe)
+        return next
       }, locks)
       if (byId.get(entry.id) === entry) byId.delete(entry.id)
+      const { id } = records[0]
       entry.id = id
-      entry.recordVersion = JSON.stringify(records.find((record) => record.id === id))
+      entry.recordVersion = JSON.stringify(records[0])
       if (!isRemoved(entry)) byId.set(id, entry)
       records.forEach(identity)
       return records

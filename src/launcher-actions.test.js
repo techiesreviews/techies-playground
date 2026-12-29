@@ -200,11 +200,64 @@ test('a selected draft can save the same version directly but a changed destinat
   await a.saveCurrent()
   assert.deepEqual(questions, [])
   assert.equal(tab(store).state.records[0].recipe.siteTitle, 'My title')
-  await tab(store).save({ name: 'A!', siteTitle: 'Other tab' }, 'a')
+  await tab(store).save({ name: 'A', siteTitle: 'Other tab' }, 'a')
   await a.saveCurrent()
-  assert.deepEqual(questions, Array(2).fill('A recipe named "A!" already exists. Replace it?'))
+  assert.deepEqual(questions, Array(2).fill('A recipe named "A" already exists. Replace it?'))
   assert.equal(tab(store).state.records[0].recipe.siteTitle, 'Changed again')
   assert.equal(a.state.recipe.siteTitle, 'My title')
+})
+
+for (const choose of [false, true]) {
+  test(`different names keep separate recipes after ${choose ? 'choosing' : 'saving'} a row`, async () => {
+    const store = storage()
+    const a = tab(store)
+    const questions = []
+    a.window.confirm = question => { questions.push(question); return false }
+    await a.update({ name: '東京' })
+    await a.saveCurrent()
+    if (choose) await a.choose(a.state.records[0])
+    await a.update({ name: '大阪' })
+    await a.saveCurrent()
+    const [osaka, tokyo] = a.state.records
+    assert.deepEqual(a.state.records.map(row => row.recipe.name), ['大阪', '東京'])
+    assert.equal(tokyo.id, 'recipe')
+    assert.match(osaka.id, /^recipe-.+/)
+    assert.equal(a.state.activeSavedId, osaka.id)
+    await a.export()
+    assert.equal(a.state.exports[0].name, '大阪')
+    await a.importRecipe({ name: '서울' })
+    assert.deepEqual(questions, [])
+    await a.importRecipe(a.state.exports[0])
+    assert.deepEqual(questions, ['A recipe named "大阪" already exists. Replace it?'])
+    assert.deepEqual(tab(store).state.records.map(row => row.recipe.name), ['서울', '大阪', '東京'])
+    await a.remove(tokyo.id)
+    await a.choose(a.state.records.find(row => row.id === osaka.id))
+    await a.saveCurrent()
+    assert.equal(a.state.activeSavedId, osaka.id)
+    assert.equal(a.state.records.length, 2)
+  })
+}
+
+test('editing a recipe moves just that row and asks about another full name', async () => {
+  const a = tab(storage())
+  const questions = []
+  a.window.confirm = question => { questions.push(question); return questions.length === 2 }
+  await a.save({ name: 'Shop' })
+  await a.save({ name: 'Other' })
+  await a.edit(a.state.records[0])
+  await a.update({ name: 'Shop!' })
+  await a.saveCurrent()
+  assert.deepEqual(questions, [])
+  assert.deepEqual(a.state.records.map(row => row.recipe.name), ['Shop!', 'Shop'])
+  const id = a.state.records[0].id
+  await a.edit(a.state.records[1])
+  await a.update({ name: 'Shop!' })
+  await a.saveCurrent()
+  assert.deepEqual(questions, ['A recipe named "Shop!" already exists. Replace it?'])
+  assert.equal(a.state.records.length, 2)
+  await a.saveCurrent()
+  assert.equal(a.state.records.length, 1)
+  assert.equal(a.state.activeSavedId, id)
 })
 
 test('a new draft can replace a newer version after a second yes', async () => {
