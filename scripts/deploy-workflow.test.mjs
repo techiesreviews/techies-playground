@@ -114,6 +114,13 @@ test('the launcher job starts after this run\'s host pages answer', async () => 
   assert.ok(readNeeds(jobs.launcher).includes('launcher-build'))
 })
 
+test('no host changes before the live launcher has been rebuilt and compared', async () => {
+  const jobs = readJobs(await readFile(workflowPath, 'utf8'))
+  for (const name of Object.keys(jobs).filter((job) => jobs[job].includes('cloudflare/wrangler-action'))) {
+    assert.ok(readNeeds(jobs[name]).includes('launcher-build'), `${name} waits for the launcher build`)
+  }
+})
+
 test('both launchers are built from our own commits, without secrets', async () => {
   const build = readJobs(await readFile(workflowPath, 'utf8'))['launcher-build'] ?? ''
   assert.doesNotMatch(build, /secrets\.|github\.token|wrangler/)
@@ -151,6 +158,40 @@ test('the launcher deploys the old page with all files, checks, and only then th
     "failure() && steps.back.outcome == 'success'",
   ])
   assert.doesNotMatch(launcher, /continue-on-error/)
+})
+
+// Follows the launcher job with made-up results: `fails(name)` says which steps fail. A
+// deploy that fails, for example without a key, changes nothing.
+function followLauncher(steps, fails) {
+  const state = { live: 'old page', dist: 'nothing', failed: false }
+  const outcome = {}
+  for (const { name, text } of steps) {
+    const condition = /^ {8}if: (.+)$/m.exec(text)?.[1]
+    const id = /^ {8}id: (\S+)$/m.exec(text)?.[1]
+    const runs = condition
+      ? state.failed && condition.replace('failure() && ', '').replace(/^steps\.(\w+)\.outcome (==|!=) '(\w+)'$/, (_, step, sign, value) => String((outcome[step] === value) === (sign === '=='))) === 'true'
+      : !state.failed
+    if (id) outcome[id] = runs ? (fails(name) ? 'failure' : 'success') : 'skipped'
+    if (!runs) continue
+    if (fails(name)) { state.failed = true; continue }
+    if (text.includes('cloudflare/wrangler-action')) state.live = state.dist
+    const from = /use --from launcher-release\/(\w+)/.exec(text)?.[1]
+    if (from) state.dist = from === 'final' ? 'new page' : 'old page'
+  }
+  return state
+}
+
+test('whichever step fails, also without a key, the old page is live and the run is red', async () => {
+  const steps = readSteps(readJobs(await readFile(workflowPath, 'utf8')).launcher)
+  assert.deepEqual(followLauncher(steps, () => false), { live: 'new page', dist: 'new page', failed: false })
+  const regular = steps.filter(({ name, text }) => !/^ {8}if: /m.test(text) && name !== 'Publish deployment links')
+  assert.equal(regular.filter(({ text }) => text.includes('cloudflare/wrangler-action')).length, 2)
+  for (const { name } of regular) {
+    const { live, failed } = followLauncher(steps, (step) => step === name)
+    assert.deepEqual({ name, live, failed }, { name, live: 'old page', failed: true })
+  }
+  const deploys = new Set(steps.filter(({ text }) => text.includes('cloudflare/wrangler-action')).map(({ name }) => name))
+  assert.equal(followLauncher(steps, (name) => deploys.has(name)).live, 'old page', 'no deploy works without a key')
 })
 
 test('the launcher job has time for every deploy, every check and the way back', async () => {
