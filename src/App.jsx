@@ -1417,8 +1417,8 @@ function SiteDialog({ message, busy = false, action, onAction, onCancel, onEscap
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-5 text-neutral-950 shadow-2xl ring-1 ring-neutral-950/10 backdrop:bg-neutral-950/40"
     >
       <div className="grid gap-4">
-        <p id="site-message" role="status" aria-busy={busy} className="flex items-center gap-2 text-pretty text-base/6 font-medium [overflow-wrap:anywhere]">
-          {busy && <Spinner className="text-teal-700" />}
+        <p id="site-message" role="status" aria-busy={busy} className="flex items-start gap-2 text-pretty text-base/6 font-medium [overflow-wrap:anywhere]">
+          {busy && <Spinner className="mt-1 shrink-0 text-teal-700" />}
           {message}
         </p>
         {(action || onCancel) && (
@@ -2369,14 +2369,23 @@ export default function App() {
 
   async function openSavedSite(siteId, signal) {
     const site = {}
+    const canHandOver = () => site === siteRef.current && site.ready && !site.closing
     async function handOver() {
-      if (site !== siteRef.current || !site.ready || site.closing) throw new Error('Site is not ready to move')
-      if (!await closePlayground(true)) throw new Error('Save failed')
+      if (await closePlayground(true)) return
+      // Closed without saving. Let the waiting tab hear of it before it can get the lock.
+      if (site !== siteRef.current) setTimeout(site.release)
+      throw new Error('Save failed')
+    }
+    const problems = {
+      busy: 'This saved site is open in another tab.',
+      failed: 'The other tab could not save this site.',
+      'not-ready': 'The other tab is still starting or closing this site. Try again in a moment.',
+      timeout: 'The other tab did not respond within 10 seconds.',
     }
     let takeOver = false
     while (!signal.aborted) {
       const result = await requestSiteLock(`${PERSISTED_SITES_KEY}:${siteId}`, {
-        locks: navigator.locks, signal, handOver, takeOver,
+        locks: navigator.locks, signal, handOver, canHandOver, takeOver,
         onSaving: () => setSiteDialog({ message: 'The other tab is saving your changes…', busy: true, onCancel: closePlayground }),
       })
       if (typeof result !== 'string') {
@@ -2390,8 +2399,7 @@ export default function App() {
       await new Promise(resolve => {
         signal.addEventListener('abort', resolve, { once: true })
         setSiteDialog({
-          message: result === 'busy' ? 'This saved site is open in another tab.'
-            : result === 'failed' ? 'The other tab could not save this site.' : 'The other tab did not respond within 10 seconds.',
+          message: problems[result],
           action: result === 'busy' ? 'Open it here instead' : 'Try again',
           onAction: () => {
             signal.removeEventListener('abort', resolve)
@@ -2470,7 +2478,7 @@ export default function App() {
         clearTimeout(timer)
       }
       if (handOver === true && !site.discard) {
-        setSiteDialog({ message: 'Saving changes…', busy: true })
+        setSiteDialog({ message: 'Moving the site to the other tab…', busy: true })
         try {
           const reclaimed = await site.transfer()
           if (reclaimed !== 'busy') {
@@ -2512,6 +2520,7 @@ export default function App() {
     if (handOver === true && site?.client && !site.discard) siteNotice('This site was opened in another tab. Your changes were saved.')
     else {
       window.requestAnimationFrame(() => launchButtonRef.current?.focus())
+      if (handOver === true) return false
       site?.release()
     }
     return true

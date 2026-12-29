@@ -294,7 +294,7 @@ The other four checks cover interruptions and recovery.
 
 - `closeUpload` closes during installation, checks the ZIP notice on setup and installs another ZIP on the next site.
 - `closeExport` closes during export and checks that only the next site downloads a snapshot.
-- `sharedSite` tries a silent tab, a failed save, Cancel during a save, closing either tab and a slow handover. It presses Escape twice during a stalled save and tries **Close without saving**.
+- `sharedSite` tries a silent tab, a failed save, Cancel during a save, closing either tab and a slow handover. It presses Escape twice during a stalled save and uses **Close without saving** while another tab waits.
 - `missingFiles` checks the initial focus, both choices, the history row and a later edit. It also checks that startup and save errors leave the stored files in place.
 
 `scripts/state-browser-check.test.mjs` checks that the runtime cache retries failed downloads.
@@ -305,7 +305,7 @@ The [handover record](changes/2026-12-29-saved-site-handover.md) covers the rele
 
 ### Chromium results on 29 December 2026
 
-All nine checks passed together on the local launcher and a separate local Playground host. The site checks used WordPress 7.2, PHP 8.3, browser storage and networking off. The host served the preview runtime with this branch's launcher guard. The checks used synthetic data and blocked external browser requests.
+All nine checks passed together after the second review's fixes, on the local launcher and a separate local Playground host. The site checks used WordPress 7.2, PHP 8.3, browser storage and networking off. The host served the preview runtime with this branch's launcher guard. The checks used synthetic data and blocked external browser requests.
 
 | Check | Observed result |
 | --- | --- |
@@ -316,7 +316,7 @@ All nine checks passed together on the local launcher and a separate local Playg
 | `vaultReset` | Reset waited for the other tab and succeeded once. |
 | `closeUpload` | The interrupted ZIP stayed in the library. Site B installed a new ZIP on the same page. |
 | `closeExport` | Only Site B downloaded a snapshot. Its ZIP signature and filename matched. |
-| `sharedSite` | Cancel, silence and a failed save kept the first site open. Retry restored the last edit. An abrupt tab close freed the lock. |
-| `missingFiles` | Declining kept history untouched. Accepting restored the same ID and history row. A plugin failure offered no replacement. |
+| `sharedSite` | Cancel, silence and a failed save kept the first site open. Retry restored the last edit. Cancel during a save restored editing, and closing either tab left the site with the other. Two Escape presses kept Close without saving. Using it told the waiting tab that the save failed. |
+| `missingFiles` | Declining kept history untouched. Accepting restored the same ID and history row. A plugin failure offered no replacement. A simulated startup and save error left the stored files in place. |
 
-The browser check simulates silence by dropping the request and a storage failure by rejecting the final save call. It closes the holding tab without running unload handlers. It does not simulate a full disk or a machine crash. For the mixed-version check and limits, see the [change record](changes/2026-12-29-saved-site-handover.md).
+The browser check simulates silence by dropping the request and a storage failure by rejecting the final save call. It holds a save for 16 seconds to reach the slow save message. It closes the holding tab without running unload handlers. It does not simulate a full disk or a machine crash. For the mixed-version check and limits, see the [change record](changes/2026-12-29-saved-site-handover.md).

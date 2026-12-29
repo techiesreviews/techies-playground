@@ -538,8 +538,11 @@ async function sharedSite(page) {
   ])
   assert.deepEqual(await edits(reopened, ''), ['saved', 'saved'])
 
+  // Close without saving while another tab waits for the site.
+  const late = await tab(context)
+  await refused(late)
   await holdSave(reopened)
-  await button(reopened, 'Close Playground').click()
+  await button(late, here).click()
   await reopened.waitForFunction(() => window.finishSave !== null)
   await reopened.waitForTimeout(16_000) // Keep unmount pending past the 15-second warning.
   const discard = button(reopened, 'Close without saving')
@@ -553,6 +556,8 @@ async function sharedSite(page) {
   await shots(reopened, 'slow-save')
   await discard.click()
   await button(reopened, 'Close Playground').waitFor({ state: 'hidden' })
+  await late.getByText('The other tab could not save this site.', { exact: true }).waitFor()
+  assert.equal(await snapshot(late).isVisible(), false)
   return 'Cancel during a save restored editing. Both edits survived transfer and abrupt closure. Two Escape presses kept Close without saving available.'
 }
 

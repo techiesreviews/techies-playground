@@ -70,12 +70,13 @@ A Web Lock covers one site ID on one Playground host. The short lock on the list
 | Free | Nobody | The first tab to get the lock checks the saved files before mounting. |
 | Held here | Only this tab | This tab keeps the lock while starting, editing and saving the site. |
 | Held in another tab | Only the other tab | This tab offers Open it here instead or Cancel. It has no running site. |
-| Asked to hand over | Only the current holder | The requesting tab waits up to ten seconds for a reply. Cancel or silence ends the wait. Try again makes a new request. |
+| Asked to hand over | Only the current holder | The requesting tab waits up to ten seconds for a reply. Cancel or silence ends the wait. Try again makes a new request. A holder that is still starting or closing the site says so, and nothing is saved or moved. |
 | Handing over | Only the holder, to finish work | The reply stops the deadline. The requester shows that the first tab is saving and still offers Cancel. The holder finishes the running request, saves and detaches the files. If saving fails, keep the lock for another try. |
 | Requester cancels or disappears during the save | Only the tab that gets the lock | After saving, the original tab queues behind the requester and releases the lock. If the lock returns before confirmation, reconnect the saved files and resume editing. A connection error offers Close and leaves the saved files intact. |
 | Startup and final save both fail | Nobody | Stop progress and show the startup error with Close without saving. Keep the lock until the user closes. |
 | Save failed | Only the original holder | Keep its site and lock. Tell both tabs the save failed. The requester can try again or cancel. In the holder, Keep open and Escape leave the site running. Close without saving ends it. |
 | Save takes over 15 seconds | Only the original holder | Keep waiting and offer Close without saving. Escape leaves the choice visible. A late save follows the same transfer or close rules. |
+| Closed without saving during a handover | Nobody until the next grant | Tell the requester that the save failed, then release the lock. The requester can try again and opens what reached storage. |
 | Taken over | Only the new holder | Once the new tab confirms it has the lock, the old tab leaves the queue, closes the site and reports a confirmed save. OK and Escape return focus to Launch. The new tab reads the saved site only after the browser grants the lock. |
 | Holder gone | Nobody until the next grant | The browser releases the lock when the tab disappears. The next holder can open whatever reached storage. |
 

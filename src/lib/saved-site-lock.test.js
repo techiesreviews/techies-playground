@@ -165,3 +165,37 @@ test('a successful transfer withdraws the first tab from the queue', async t => 
   await owner.release()
   assert.equal(locks.held, false)
 })
+
+test('a tab that is starting or closing the site says so instead of announcing a save', async t => {
+  const locks = browserLocks()
+  let ready = false
+  const first = await open(locks, { canHandOver: () => ready, handOver: () => first.release() })
+  t.after(() => first.release())
+  let saving = false
+  const onSaving = () => { saving = true }
+  assert.equal(await open(locks, { takeOver: true, onSaving }), 'not-ready')
+  assert.equal(saving, false)
+  assert.ok(locks.held && !locks.waiting)
+  ready = true
+  const second = await open(locks, { takeOver: true, onSaving })
+  t.after(() => second.release())
+  assert.ok(saving && locks.held)
+})
+
+test('a reclaimed site still says when it is not ready to move', async t => {
+  const locks = browserLocks()
+  const first = await open(locks, { canHandOver: () => false, handOver: () => assert.fail('nothing may move') })
+  const reclaimed = await first.transfer()
+  t.after(() => reclaimed.release())
+  assert.equal(await open(locks, { takeOver: true }), 'not-ready')
+})
+
+test('a tab closed without saving tells the waiting tab before it lets go', async t => {
+  const locks = browserLocks()
+  const first = await open(locks, { handOver: async () => {
+    setTimeout(first.release)
+    throw new Error('Closed without saving')
+  } })
+  t.after(() => first.release())
+  assert.equal(await open(locks, { takeOver: true }), 'failed')
+})

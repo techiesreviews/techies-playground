@@ -73,6 +73,8 @@ The focused launcher tests passed 75 of 75. They cover keyboard focus, both star
 
 After the fixes, all eight lock tests passed and the focused Chromium run passed both `sharedSite` and `missingFiles`. Closing the requester left the first site editable. The waiting tab stayed through a save lasting over 15 seconds. Two Escape presses left **Close without saving** available. The startup error appeared and the stored marker survived. Screenshots of ten dialogs at 1280 and 390 px showed all messages and buttons without clipping.
 
+The second review found two more points. A tab that was still starting or closing the site answered as if it would save, so the other tab said that the save had failed. It now says that the site is not ready to move. Close without saving during a handover gave the site to the waiting tab without a word. The waiting tab now hears that the save failed before the lock is free. Three tests failed first.
+
 ## Disposition and rationale
 
 Kept the browser lock and the final save. A reply can stop the deadline, but only a lock grant can allow another writer.
