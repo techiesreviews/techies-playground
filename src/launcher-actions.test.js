@@ -1309,6 +1309,30 @@ test('TOOLS-438: launch after refreshing a newly saved key requests vault unlock
   assert.equal(unlockRequested, 1, 'launch uses refreshed live license metadata and requests vault unlock')
 })
 
+test('launch stops before WordPress starts when the saved sites list is damaged', async () => {
+  const persistence = await import('./lib/playground-persistence.js')
+  const localStorage = storage()
+  localStorage.setItem('sites', '{')
+  let error, started = false
+  const runtime = {
+    ...recipes, ...persistence, localStorage, PERSISTED_SITES_KEY: 'sites',
+    window: { confirm: () => assert.fail() }, navigator: {},
+    licenseStorageRef: { current: { records: [] } }, keysBlockLaunch: () => false, packagesWithSavedKeys: () => new Set(),
+    resolveCheckPlugins: value => value, checksInSetup: () => [], plugins: [], themes: [],
+    launchIdRef: { current: 0 }, launchAbortRef: { current: null }, launchedRecipeRef: { current: null },
+    createLauncherScope: () => 'test', iframeRef: { current: null },
+    startPlaygroundWithin: async () => { started = true },
+    clientRef: { current: null }, stopPreviewSessionRef: { current: null },
+  }
+  for (const setter of source.slice(source.indexOf('  async function launch(')).match(/\bset[A-Z]\w+/g)) runtime[setter] = () => {}
+  runtime.setError = value => { error = value }
+  await handler('launch', runtime)(recipes.validateRecipe({ name: 'Shop', storage: 'browser', wordpress: '7.2', networking: false }))
+  assert.match(error, /saved sites list could not be read/)
+  assert.equal(started, false)
+  assert.equal(localStorage.getItem('sites'), '{')
+  assert.equal(localStorage.getItem('sites:owners'), null)
+})
+
 test('launch asks before locking and mounts a separate saved site after Cancel', async () => {
   const persistence = await import('./lib/playground-persistence.js')
   const { readMarkerLine } = await import('./lib/output-marker.js')
