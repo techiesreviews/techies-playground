@@ -240,6 +240,20 @@ test('Add key waits for a blocked reset without opening the vault', async () => 
   assert.equal(form.statusReads(), 0)
 })
 
+test('Cancel and Escape close Add key while a reset waits for another tab', async () => {
+  for (const close of [
+    (form, tree) => form.nodes(tree, 'button')[0].props.onClick(),
+    (form, tree) => tree.props.onKeyDown({ key: 'Escape', preventDefault() {} }),
+  ]) {
+    const form = mount(undefined, [])
+    form.reset('blocked')
+    const tree = await form.settle()
+    assert.equal(form.cancelled(), false)
+    close(form, tree)
+    assert.equal(form.cancelled(), true)
+  }
+})
+
 test('the manager retains the browser reason after it consumes the reset result', async () => {
   const panel = mount(undefined, [], true)
   panel.reset('error')

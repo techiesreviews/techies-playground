@@ -51,7 +51,7 @@ An earlier site without an owner opens directly for names made of English letter
 | Choice | Start | Result |
 | --- | --- | --- |
 | Temporary | Start WordPress | Run in memory. |
-| Browser, unreadable site or owner list | Stop before writing | Keep both lists and explain how to launch a temporary site or clear site data. |
+| Browser, unreadable site or owner list | Stop before writing | Keep both lists and explain how to launch a temporary site, and what clearing the browser data also deletes. |
 | Browser, new ID | Complete initial setup and mount the files | Copy the site into browser storage and remember its ID. |
 | Browser, remembered ID | Mount the saved files at startup | Load them into memory and skip one-time setup. |
 
@@ -74,7 +74,7 @@ See `lib/package-upload.test.js`, `app-upload.test.js` and `launcher-actions.tes
 | Open | Save | Check the vault and key list before writing. |
 | Open | Lock | Clear the session and invalidate pending unlocks. |
 | Existing vault | Confirm reset | Lock the vault and pause creation and saves across the tab. |
-| Resetting | Another tab holds the database open | Licenses and Add key hide their forms and explain when the reset will finish. Closing the panel leaves the request running. |
+| Resetting | Another tab holds the database open | Licenses and Add key hide their forms and explain when the reset will finish. Closing the panel, or pressing Cancel or Escape in Add key, leaves the request running. |
 | Resetting or waiting | Browser reports success or failure | Show the result, refresh the vault status and allow writes again. Success also refreshes the key list. Failure includes the browser's reason. |
 
 See `lib/license-vault.test.js`, `lib/vault-session.test.js` and `theme-license-lifecycle.test.js`.

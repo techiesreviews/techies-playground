@@ -734,9 +734,12 @@ export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSav
 
   if (!openRef.current) return null
   if (reset === 'blocked' || reset === 'pending') return (
-    <p role="status" className="text-base/7 text-neutral-600 sm:text-sm/6">
-      {reset === 'blocked' ? 'The reset will finish when you close the other Playground tabs.' : 'Resetting the vault…'}
-    </p>
+    <div role="group" aria-label={`Add a license key for ${plugin.label}`} onKeyDown={cancelOnEscape}>
+      <p role="status" className="text-base/7 text-neutral-600 sm:text-sm/6">
+        {reset === 'blocked' ? 'The reset will finish when you close the other Playground tabs.' : 'Resetting the vault…'}
+      </p>
+      <button type="button" className="min-h-11 rounded-lg px-3 text-neutral-800" onClick={onCancel}>Cancel</button>
+    </div>
   )
   if (saveFailure) return (
     <div role="group" aria-label={`Save failed for ${plugin.label}`} onKeyDown={cancelOnEscape}>
