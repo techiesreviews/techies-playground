@@ -6,7 +6,8 @@ export const SAVED_RECIPES_READ_ERROR = 'Saved recipes could not be read. Stored
 function availableId(name, used) {
   const base = normalizePluginId(name) || 'recipe'
   if (!used.has(base)) return base
-  for (let number = 2; number <= used.size + 1; number++) {
+  // Try one more suffix than there are IDs. The base itself may already end in -2.
+  for (let number = 2; number <= used.size + 2; number++) {
     const suffix = '-' + number
     const id = base.slice(0, 64 - suffix.length).replace(/-$/, '') + suffix
     if (!used.has(id)) return id
