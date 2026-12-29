@@ -28,18 +28,14 @@ function boxSize(tokens, variant) {
 }
 
 for (const label of ['Replace ', 'Remove ']) {
-  test(`${label.trim()} in a plugin row is a 44 px box on any touchscreen and 28 px with only a mouse`, () => {
+  test(`${label.trim()} in a plugin row is a 44 px box on any touchscreen and 28 px with only a mouse, without overlapping its neighbour`, () => {
     const button = actionButton(label)
     assert.match(button, /<\w+Icon className="size-4 /)
     const tokens = classTokens(button)
     assert.ok(boxSize(tokens, 'any-pointer-coarse') >= 44, 'tap box at least 44 px wherever a touchscreen exists')
     assert.equal(boxSize(tokens, ''), 28, 'mouse-only size unchanged')
-  })
-
-  test(`${label.trim()} in a plugin row has no tap area wider than its own box, so it cannot overlap its neighbour`, () => {
-    const button = actionButton(label)
     assert.doesNotMatch(button, /absolute/, 'no absolutely positioned tap overlay')
-    const margins = classTokens(button).filter((token) => /^-?m[xytrbls]?-/.test(token.split(':').at(-1)))
+    const margins = tokens.filter((token) => /^-?m[xytrbls]?-/.test(token.split(':').at(-1)))
     assert.deepEqual(margins, [], 'no margin pulls it under a neighbour')
   })
 }
