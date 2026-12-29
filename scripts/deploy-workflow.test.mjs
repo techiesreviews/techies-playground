@@ -97,6 +97,71 @@ test('the host job refuses to deploy, and checks it does not serve, the public P
   assert.match(host, /index_status="\$\(curl [^\n]*"\$PLAYGROUND_ORIGIN\/index\.html"\)"\n\s*test "\$index_status" = 404/, 'the deployed host answers 404 for index.html')
 })
 
+// The job's steps as { name, text }, in order.
+function readSteps(block) {
+  return block.split(/^ {6}- name: /m).slice(1).map((text) => ({ name: text.slice(0, text.indexOf('\n')), text }))
+}
+
+test('the launcher job starts after this run\'s host pages answer', async () => {
+  const jobs = readJobs(await readFile(workflowPath, 'utf8'))
+  const host = readSteps(jobs['playground-host'])
+  const deploy = host.findIndex(({ text }) => text.includes('cloudflare/wrangler-action'))
+  const savedSite = host.findIndex(({ text }) => text.includes("grep -qF '#saved-site' playground-host/dist/remote.html"))
+  const answers = host.findIndex(({ text }) => /check --url "\$PLAYGROUND_ORIGIN" --dir playground-host\/dist\s+--only remote\.html,/.test(text))
+  assert.ok(savedSite !== -1 && savedSite < deploy, 'the built page can check saved sites')
+  assert.ok(answers > deploy, 'the deployed pages are compared with this build')
+  assert.ok(readNeeds(jobs.launcher).includes('playground-host'))
+  assert.ok(readNeeds(jobs.launcher).includes('launcher-build'))
+})
+
+test('both launchers are built from our own commits, without secrets', async () => {
+  const build = readJobs(await readFile(workflowPath, 'utf8'))['launcher-build'] ?? ''
+  assert.doesNotMatch(build, /secrets\.|github\.token|wrangler/)
+  assert.match(build, /persist-credentials: false\n/)
+  assert.deepEqual(readNeeds('    needs: [settings, test, security]'), readNeeds(build))
+  // The live site is read by the script that only compares, never by a download to disk.
+  assert.doesNotMatch(build, /curl|wget/)
+  const steps = readSteps(build).map(({ text }) => text)
+  const order = ['launcher-release.mjs live', 'git worktree add --detach', 'check --url "$LAUNCHER_URL" --dir "$RUNNER_TEMP/live-launcher/dist"', 'launcher-release.mjs assemble', 'actions/upload-artifact']
+    .map((text) => steps.findIndex((step) => step.includes(text)))
+  assert.ok(order.every((index, i) => index !== -1 && (i === 0 || index > order[i - 1])), `steps in order: ${order}`)
+  assert.match(build, /if-no-files-found: error\n/)
+})
+
+test('the launcher deploys the old page with all files, checks, and only then the new page', async () => {
+  const launcher = readJobs(await readFile(workflowPath, 'utf8')).launcher
+  const steps = readSteps(launcher)
+  const kinds = steps.map(({ text }) => {
+    if (text.includes('cloudflare/wrangler-action')) return 'deploy'
+    const uses = /use --from launcher-release\/(\w+)/.exec(text)?.[1]
+    const checks = /check --url "\$LAUNCHER_URL" --dir launcher-release\/(\w+)/.exec(text)?.[1]
+    return [checks && `check ${checks}`, uses && `use ${uses}`].filter(Boolean).join(', ')
+  }).filter(Boolean)
+  assert.deepEqual(kinds, [
+    'check bridge, use bridge', 'deploy', 'check bridge, use final', 'deploy', 'check final',
+    'use bridge', 'deploy', 'check bridge',
+  ])
+  assert.match(steps.find(({ name }) => name === 'Check every file for five minutes').text, /--steady 300 /)
+
+  // Only a failure after the new page went out puts the old page back.
+  const conditions = steps.map(({ text }) => /^ {8}if: (.+)$/m.exec(text)?.[1]).filter(Boolean)
+  assert.deepEqual(conditions, [
+    "failure() && steps.final.outcome != 'skipped'",
+    "failure() && steps.back.outcome == 'success'",
+    "failure() && steps.back.outcome == 'success'",
+  ])
+  assert.doesNotMatch(launcher, /continue-on-error/)
+})
+
+test('the launcher job has time for every deploy, every check and the way back', async () => {
+  const launcher = readJobs(await readFile(workflowPath, 'utf8')).launcher
+  const seconds = [...launcher.matchAll(/--limit (\d+)/g)].reduce((sum, [, value]) => sum + Number(value), 0)
+  const deploys = readSteps(launcher).filter(({ text }) => text.includes('cloudflare/wrangler-action'))
+  const minutes = deploys.map(({ text }) => Number(/^ {8}timeout-minutes: (\d+)$/m.exec(text)?.[1]))
+  const allowed = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(launcher)[1])
+  assert.ok(allowed >= seconds / 60 + minutes.reduce((sum, value) => sum + value, 0) + 5, `${allowed} minutes`)
+})
+
 const patchPath = 'playground-host/playground-core.patch'
 
 test('the Playground build applies our core patch after checking its hash', async () => {
