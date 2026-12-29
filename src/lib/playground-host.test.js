@@ -5,6 +5,7 @@ import {
   PLAYGROUND_ORIGIN,
   PLAYGROUND_READY_TIMEOUT_MS,
   PLAYGROUND_REMOTE_URL,
+  checkSavedSite,
   loadPlaygroundClient,
   playgroundOrigin,
   startPlaygroundWithin,
@@ -122,3 +123,51 @@ test('a launch whose client loads only after the deadline never starts Playgroun
   await new Promise((resolve) => setTimeout(resolve, 10))
   assert.equal(started, false)
 })
+
+for (const outcome of ['success', 'read error', 'abort']) {
+  test(`saved site check accepts only its own host frame and removes it after ${outcome}`, async t => {
+    const messages = []
+    const frames = new Set()
+    const frame = {
+      contentWindow: { postMessage: (...args) => messages.push(args) },
+      remove: () => frames.delete(frame),
+    }
+    const original = { window: globalThis.window, document: globalThis.document }
+    t.after(() => {
+      for (const [key, value] of Object.entries(original)) {
+        if (value === undefined) delete globalThis[key]
+        else globalThis[key] = value
+      }
+    })
+    globalThis.document = {
+      createElement(tag) { assert.equal(tag, 'iframe'); return frame },
+      body: { append: element => frames.add(element) },
+    }
+    globalThis.window = new EventTarget()
+    function message(data, source = frame.contentWindow, origin = PLAYGROUND_ORIGIN) {
+      window.dispatchEvent(Object.assign(new Event('message'), { data, source, origin }))
+    }
+    const controller = new AbortController()
+    const pending = checkSavedSite('example', controller.signal)
+    assert.ok(frames.has(frame))
+    assert.equal(frame.src, PLAYGROUND_REMOTE_URL + '#saved-site')
+    const spoof = { type: 'site-checked', result: { missing: true } }
+    message(spoof, {}, PLAYGROUND_ORIGIN)
+    message(spoof, frame.contentWindow, 'https://other.invalid')
+    message('site-check-ready')
+    assert.deepEqual(messages, [[{ type: 'inspect-site', id: 'example' }, PLAYGROUND_ORIGIN]])
+    if (outcome === 'abort') {
+      controller.abort()
+      await assert.rejects(pending, { name: 'AbortError' })
+    } else if (outcome === 'read error') {
+      message({ type: 'site-checked', result: null })
+      await assert.rejects(pending, /Could not check the saved site/)
+    } else {
+      message({ type: 'site-checked', result: {} })
+      assert.deepEqual(await pending, {})
+    }
+    assert.equal(frames.size, 0)
+    message('site-check-ready')
+    assert.equal(messages.length, 1, 'the message listener stopped with the frame')
+  })
+}
