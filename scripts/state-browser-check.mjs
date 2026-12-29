@@ -73,6 +73,11 @@ async function prepare() {
         assert.ok(source.includes(ref), 'Could not find the Playground client reference')
         return "import * as checkVault from './lib/license-vault.js'\n" +
           source.replace(ref, ref + '\n  window.stateCheck = { clientRef, vault: checkVault, getPlugin }')
+            .replace('await startedClient.isReady()', `await startedClient.isReady()
+              if (window.stateCheck.failStartup && site?.client) {
+                site.client = { run: async () => { throw new Error('Save failed') } }
+                throw new Error('Plugin setup failed.')
+              }`)
       },
     }],
   })
@@ -551,6 +556,14 @@ async function missingFiles(page) {
   assert.equal((await edits(page, ''))[0], 'saved')
   await writeMarker(page)
   await closeSite(page)
+  await page.evaluate(() => { window.stateCheck.failStartup = true })
+  await start.click()
+  await page.getByText('Plugin setup failed. Your changes could not be saved.', { exact: true }).waitFor({ timeout: 180000 })
+  await shots(page, 'startup-save-failed')
+  await button(page, 'Close without saving').click()
+  await button(page, 'Close Playground').waitFor({ state: 'hidden' })
+  assert.equal(await directory(page, id, 'read'), 'first site')
+  await page.evaluate(() => { window.stateCheck.failStartup = false })
   await directory(page, id, 'break-plugin')
   await start.click()
   const error = page.getByRole('alert').filter({ visible: true }).first()

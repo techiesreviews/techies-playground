@@ -1495,3 +1495,73 @@ test('cancel during a save reconnects the original site before it can be edited 
   assert.equal(await site.close(), true)
   assert.deepEqual(events, ['saved', 'sites/one', 'saved', 'released'])
 })
+
+async function savedLaunch({ inspect, alive, start, choose } = {}) {
+  const persistence = await import('./lib/playground-persistence.js')
+  const { readMarkerLine } = await import('./lib/output-marker.js')
+  const recipe = recipes.validateRecipe({ name: 'Shop', storage: 'browser', wordpress: '7.2', networking: false })
+  const localStorage = storage()
+  localStorage.setItem('sites', JSON.stringify([persistence.persistedSiteId(recipe)]))
+  const state = { starts: 0, mounts: 0, remembered: 0, releases: 0 }
+  const runtime = {
+    ...recipes, ...persistence, readMarkerLine, localStorage, PERSISTED_SITES_KEY: 'sites',
+    window: { requestAnimationFrame() {} }, navigator: { locks: { request: (key, run) => run() } },
+    licenseStorageRef: { current: { records: [] } }, keysBlockLaunch: () => false, packagesWithSavedKeys: () => new Set(),
+    resolveCheckPlugins: value => value, checksInSetup: () => [], plugins: [], themes: [],
+    siteRef: { current: null }, requestSiteLock: async () => ({ release() { state.releases++ } }),
+    launchIdRef: { current: 0 }, launchAbortRef: { current: null }, launchedRecipeRef: { current: null },
+    createLauncherScope: () => 'test', PLAYGROUND_READY_TIMEOUT_MS: 1000, iframeRef: {}, PLAYGROUND_REMOTE_URL: 'http://localhost/',
+    clientRef: { current: null }, stopPreviewSessionRef: {}, unlockResolveRef: {},
+    checkSavedSite: inspect ?? (() => ({})), previewSessionAlive: alive, buildPlaygroundBlueprint: () => ({}),
+    startPlaygroundWithin: async options => {
+      state.starts++
+      if (start) return start(options)
+      return {
+        run: async () => ({ text: 'PLAYGROUND_WORDPRESS_VERSION:7.2' }),
+        mountOpfs: async () => { state.mounts++ },
+      }
+    },
+    rememberPersistedSite: () => { state.remembered++ },
+  }
+  for (const setter of source.slice(source.indexOf('  async function closePlayground(')).match(/\bset[A-Z]\w+/g)) runtime[setter] = () => {}
+  runtime.setError = value => { state.error = value }
+  runtime.setStatus = value => { state.status = value }
+  runtime.setSiteDialog = dialog => {
+    state.dialog = dialog
+    if (dialog && choose) choose(dialog)
+  }
+  runtime.closePlayground = (...args) => handler('closePlayground', runtime)(...args)
+  runtime.openSavedSite = handler('openSavedSite', runtime)
+  await handler('launch', runtime)(recipe)
+  return state
+}
+
+test('a startup error stays visible when the connected site also fails to save', async () => {
+  const state = await savedLaunch({
+    start: options => options.start({
+      startPlaygroundWeb: ({ onClientConnected }) => {
+        onClientConnected({ run: async () => { throw new Error('Save failed') } })
+        throw new Error('Plugin setup failed.')
+      },
+    }, () => {}),
+  })
+  assert.match(state.dialog.message, /Plugin setup failed\./)
+  assert.match(state.dialog.message, /could not be saved/)
+  assert.equal(state.dialog.action, 'Close without saving')
+  assert.equal(state.status.running, false)
+  assert.equal(state.releases, 0)
+  await state.dialog.onAction()
+  assert.equal(state.releases, 1)
+  assert.equal(state.mounts, 0)
+})
+
+test('closing before startup finishes never offers to keep a half-started site open', async () => {
+  const site = savingSite({ save: async () => { throw new Error('Storage full') } }, { ready: false })
+  assert.equal(await site.close(), false)
+  const dialog = site.dialogs.at(-1)
+  assert.match(dialog.message, /did not finish starting/)
+  assert.equal(dialog.action, 'Close without saving')
+  assert.equal(dialog.onEscape, undefined)
+  await dialog.onAction()
+  assert.ok(site.released() && !site.shown())
+})
