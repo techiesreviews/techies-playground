@@ -284,6 +284,7 @@ export function deleteLicense(id) {
 let pendingReset = null
 let resetGeneration = 0
 let resetState = 'idle'
+let resetError = ''
 const resetListeners = new Set()
 
 function checkReset(generation = resetGeneration) {
@@ -295,12 +296,17 @@ export function getResetState() {
   return resetState
 }
 
+export function getResetError() {
+  return resetError
+}
+
 export function subscribeReset(listener) {
   resetListeners.add(listener)
   return () => resetListeners.delete(listener)
 }
 
-function setResetState(state) {
+function setResetState(state, error = '') {
+  resetError = error
   resetState = state
   for (const listener of resetListeners) listener()
 }
@@ -323,7 +329,7 @@ export function resetLicenseVault() {
     setResetState('success')
   }, (error) => {
     pendingReset = null
-    setResetState('error')
+    setResetState('error', error?.message)
     throw error
   })
   setResetState('pending')

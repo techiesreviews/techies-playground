@@ -27,7 +27,7 @@ function mount(readMetadata, initial = rows, manager = false) {
     Select: ({ children, ...props }) => React.createElement('select', props, children),
     useState(initial) { const i = cursor++; if (!(i in values)) values[i] = typeof initial === 'function' ? initial() : initial; return [values[i], next => { values[i] = next; }] },
     useRef(initial) { const [ref] = context.useState({ current: initial }); return ref },
-    subscribeReset() {}, getResetState: () => reset, clearResetResult() { reset = 'idle' }, useSyncExternalStore: (_, read) => read(),
+    subscribeReset() {}, getResetState: () => reset, getResetError: () => reset === 'error' ? 'Storage unavailable' : '', clearResetResult() { reset = 'idle' }, useSyncExternalStore: (_, read) => read(),
     useEffect(fn, deps) { const i = cursor++; if (!deps || !effects[i] || deps.some((v, j) => v !== effects[i].deps[j])) pending.push(() => { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() } }) },
     subscribeVaultSession(fn) { subscribers.add(fn); return () => subscribers.delete(fn) },
     isVaultSessionUnlocked: () => Boolean(key), getVaultSessionKey: () => key,
@@ -238,4 +238,11 @@ test('Add key waits for a blocked reset without opening the vault', async () => 
   assert.match(waiting, /The reset will finish when you close the other Playground tabs/)
   assert.doesNotMatch(waiting, /<input/)
   assert.equal(form.statusReads(), 0)
+})
+
+test('the manager retains the browser reason after it consumes the reset result', async () => {
+  const panel = mount(undefined, [], true)
+  panel.reset('error')
+  assert.match(panel.html(await panel.settle()), /The vault could not be reset[.] Storage unavailable/)
+  assert.equal(panel.statusReads(), 1)
 })

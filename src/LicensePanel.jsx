@@ -24,6 +24,7 @@ import {
   resetLicenseVault,
   clearResetResult,
   getResetState,
+  getResetError,
   subscribeReset,
   unlockLicenseVault,
 } from './lib/license-vault'
@@ -43,10 +44,10 @@ import { Select } from './Select'
 export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChange, onClose }) {
   const reset = useSyncExternalStore(subscribeReset, getResetState)
   const resetting = reset === 'pending' || reset === 'blocked'
-  const [resetResult, setResetResult] = useState('')
+  const [resetResult, setResetResult] = useState(null)
   useEffect(() => {
     if (reset === 'success' || reset === 'error') {
-      setResetResult(reset)
+      setResetResult({ state: reset, reason: getResetError() })
       setInitialized(null)
       clearResetResult()
     }
@@ -161,7 +162,7 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
 
   async function handleCreateVault(event) {
     event.preventDefault()
-    setResetResult('')
+    setResetResult(null)
     const { signal } = sessionRef.current
     if (signal.aborted) return
     setMessage('')
@@ -189,7 +190,7 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
 
   async function handleUnlock(event) {
     event.preventDefault()
-    setResetResult('')
+    setResetResult(null)
     const { signal } = sessionRef.current
     if (signal.aborted) return
     setBusy(true)
@@ -334,12 +335,11 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
     if (!window.confirm('Reset the encrypted vault? Every saved license will be permanently deleted.')) return
     lockVault()
     setMessage('')
-    setResetResult('')
+    setResetResult(null)
     setInitialized(null)
     try {
       await resetLicenseVault()
-    } catch {
-      // The panel reads the result even if it reopened while waiting.
+    } catch { // The panel reads the result even if it reopened while waiting.
       return
     }
     onRecordsChange()
@@ -374,8 +374,8 @@ export function LicenseManager({ packages, anchorRef, fillResults, onRecordsChan
         </div>
 
         <div className="grid gap-4 overflow-y-auto p-4">
-          {resetResult === 'success' && <p role="status" className="text-base/7 text-teal-800 sm:text-sm/6">Vault reset complete.</p>}
-          {resetResult === 'error' && <p role="alert" className="text-base/7 text-red-700 sm:text-sm/6">The vault could not be reset.</p>}
+          {resetResult?.state === 'success' && <p role="status" className="text-base/7 text-teal-800 sm:text-sm/6">Vault reset complete.</p>}
+          {resetResult?.state === 'error' && <p role="alert" className="text-base/7 text-red-700 sm:text-sm/6">The vault could not be reset.{resetResult.reason && ` ${resetResult.reason}`}</p>}
           {resetting ? (
             <p role="status" className="text-pretty text-base/7 text-neutral-600 sm:text-sm/6">
               {reset === 'blocked' ? 'The reset will finish when you close the other Playground tabs.' : 'Resetting the vault…'}
