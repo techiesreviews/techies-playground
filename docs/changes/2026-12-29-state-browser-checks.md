@@ -9,7 +9,7 @@
 
 ## Context and success criteria
 
-The Node tests cover storage decisions. Checking what survives closing WordPress or switching tabs also needs a browser. Nine checks can each run alone with a clean profile.
+The Node tests cover storage decisions. Checking what survives closing WordPress or switching tabs also needs a browser. Each of the five checks below can run alone with a clean profile.
 
 ## Options and implementation
 
