@@ -1,19 +1,10 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { compareVersions, formatReleaseDate } from './sync-playground-release.mjs'
 
 const WORDPRESS_VERSION_API_URL = 'https://api.wordpress.org/core/version-check/1.7/'
 const STABLE_RELEASE = /^\d+\.\d+(?:\.\d+)?$/
-
-function compareVersions(left, right) {
-  const leftParts = left.split('.').map(Number)
-  const rightParts = right.split('.').map(Number)
-  for (let index = 0; index < Math.max(leftParts.length, rightParts.length); index += 1) {
-    const difference = (leftParts[index] || 0) - (rightParts[index] || 0)
-    if (difference) return difference
-  }
-  return 0
-}
 
 export function getLatestStableRelease(payload) {
   if (!payload || !Array.isArray(payload.offers)) throw new Error('WordPress returned an invalid version list.')
@@ -43,15 +34,6 @@ export function getNextMinorVersion(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version)
   if (!match) throw new Error(`Invalid application version: ${version}`)
   return `${match[1]}.${Number(match[2]) + 1}.0`
-}
-
-function formatReleaseDate(date) {
-  return new Intl.DateTimeFormat('en-US', {
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-    year: 'numeric',
-  }).format(date)
 }
 
 function insertFallbackBranch(source, branch) {
