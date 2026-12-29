@@ -543,14 +543,15 @@ async function missingFiles(page) {
   await start.click()
   await prompt.waitFor()
   await shots(page, 'missing-files')
-  await button(page, 'No').click()
+  assert.ok(await button(page, 'Not now').evaluate(node => node === document.activeElement))
+  await page.keyboard.press('Enter')
   await button(page, 'Close Playground').waitFor({ state: 'hidden' })
   assert.deepEqual(await stored(page, SPINUP_HISTORY_KEY), original)
   assert.deepEqual(await stored(page, sites), [id])
   assert.ok(await directory(page, id, 'absent'))
   await start.click()
   await prompt.waitFor()
-  await launch(page, button(page, 'Yes'))
+  await launch(page, button(page, 'Start a new site'))
   assert.deepEqual(await stored(page, sites), [id])
   assert.deepEqual((await stored(page, SPINUP_HISTORY_KEY)).map(row => row.id), [original[0].id])
   assert.equal((await edits(page, 'state_one'))[0], 'saved')
@@ -573,7 +574,7 @@ async function missingFiles(page) {
   await error.or(prompt).first().waitFor({ timeout: 180000 })
   assert.equal(await prompt.isVisible(), false)
   assert.equal(await directory(page, id, 'read'), 'first site')
-  return 'No kept the history and folder untouched. Yes restored the same ID and row. An edit survived reopening. A plugin error offered no replacement.'
+  return 'Not now kept history and the folder untouched. Start a new site restored the same ID and row. An edit survived reopening. A plugin error offered no replacement.'
 }
 
 const checks = { switchZips, distinctSites, earlierSite, replaceRecipe, vaultReset, closeUpload, closeExport, sharedSite, missingFiles }
