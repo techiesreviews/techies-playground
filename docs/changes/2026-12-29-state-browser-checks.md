@@ -23,7 +23,7 @@ A command-line WordPress boot cannot exercise the launcher's tabs. The [browser 
 | Agent Kit affected tests | 142 passed |
 | npm test with Chromium unavailable | 500 passed, 16 skipped, 0 failed |
 | npm run build | Passed |
-| Browser script with --list and --prepare | Listed nine checks, recognized the plugin ZIP and built the test launcher |
+| Browser script with --list and --prepare | Listed the original checks, recognized the plugin ZIP and built the test launcher |
 | switchZips | Site B got neither ZIP |
 | distinctSites | 東京 and 京都 kept separate saved sites and history rows |
 | earlierSite | Open restored the earlier site, Cancel started a new one and kept both |
@@ -32,4 +32,4 @@ A command-line WordPress boot cannot exercise the launcher's tabs. The [browser 
 
 ## Result and documentation
 
-Kept the harness and added its commands to [testing](../testing.md). The five checks above ran in Chromium against a real WordPress 7.2.
+See the [later run of all five checks](2026-12-29-full-recipe-names.md). Kept the harness and added its commands to [testing](../testing.md). The five checks above ran in Chromium against a real WordPress 7.2.
