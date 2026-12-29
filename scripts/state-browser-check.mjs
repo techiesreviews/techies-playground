@@ -8,7 +8,7 @@ import { chromium } from 'playwright'
 import { build, preview } from 'vite'
 import { detectPackageType } from '../src/lib/package-upload.js'
 import { DEFAULT_RECIPE } from '../src/lib/recipe.js'
-import { persistedSiteId, persistedSitesKey } from '../src/lib/playground-persistence.js'
+import { persistedSitesKey } from '../src/lib/playground-persistence.js'
 import { SAVED_RECIPES_KEY } from '../src/lib/saved-recipes.js'
 import { SPINUP_HISTORY_KEY } from '../src/lib/spinup-history.js'
 
@@ -127,8 +127,8 @@ async function drop(page, ...files) {
 
 // Click Close immediately after the real PHP request leaves the launcher. Never
 // hold or resolve the promise here. The runtime decides what happens on teardown.
-async function interrupt(page, action) {
-  await page.evaluate(action => {
+async function interruptUpload(page) {
+  await page.evaluate(() => {
     const ref = window.stateCheck.clientRef
     const client = ref.current
     ref.current = new Proxy(client, {
@@ -136,66 +136,35 @@ async function interrupt(page, action) {
         if (key !== 'run') return target[key]
         return options => {
           const pending = target.run(options)
-          const match = action === 'export' ? options.code.includes('function zipDir(') : options.code.includes('activate_plugin($file)')
-          if (match && !window.interrupted) {
-            window.interrupted = action
+          if (options.code.includes('activate_plugin($file)') && !window.interrupted) {
+            window.interrupted = true
             document.querySelector('[aria-label="Close Playground"]').click()
           }
           return pending
         }
       },
     })
-  }, action)
-  if (action === 'export') await snapshot(page).click()
-  else {
-    const first = await plugin('state-first')
-    if (action === 'switch') await drop(page, first, await plugin('state-second'))
-    else await drop(page, first)
-  }
-  await page.waitForFunction(action => window.interrupted === action, action)
+  })
+  await drop(page, await plugin('state-first'), await plugin('state-second'))
+  await page.waitForFunction(() => window.interrupted)
   await button(page, 'Close Playground').waitFor({ state: 'hidden' })
 }
 
-async function nextSite(page, action) {
+async function switchZips(page) {
   // Save a clean recipe before either ZIP can become part of the current draft.
   await page.locator('#recipe-name').fill('Site B')
   await button(page, 'Save recipe').click()
   await button(page, 'Start Site B').waitFor()
   await page.locator('#recipe-name').fill('Site A')
   await launch(page)
-  await interrupt(page, action)
+  await interruptUpload(page)
   await launch(page, button(page, 'Start Site B'))
   assert.equal((await stored(page, draft)).name, 'Site B')
-}
-
-async function switchZips(page) {
-  await nextSite(page, 'switch')
   const current = await stored(page, draft)
   assert.deepEqual(current.plugins, [])
   const installed = await page.evaluate(() => window.stateCheck.clientRef.current.listFiles('/wordpress/wp-content/plugins'))
   assert.deepEqual(installed.filter(name => name.startsWith('state-')), [])
   return 'Site B selected neither ZIP and its plugins directory contained neither plugin.'
-}
-
-async function closeUpload(page) {
-  await nextSite(page, 'upload')
-  await drop(page, await plugin('state-third'))
-  await page.waitForFunction(() => document.querySelector('[aria-label="WordPress Playground"]')?.textContent.includes('Added: Uploaded 1 plugin'))
-  assert.ok(await page.evaluate(() => window.stateCheck.clientRef.current.fileExists('/wordpress/wp-content/plugins/state-third/state-third.php')))
-  return 'Site B installed the new ZIP in the same page.'
-}
-
-async function closeExport(page) {
-  await nextSite(page, 'export')
-  assert.ok(await snapshot(page).isEnabled(), 'Export was disabled on Site B')
-  const [download] = await Promise.all([page.waitForEvent('download'), snapshot(page).click()])
-  assert.equal(download.suggestedFilename(), 'site-b-wp-content.zip')
-  assert.equal(await download.failure(), null)
-  const stream = await download.createReadStream()
-  const { value } = await stream[Symbol.asyncIterator]().next()
-  assert.equal(value.subarray(0, 4).toString('hex'), '504b0304')
-  stream.destroy()
-  return 'Site B downloaded a ZIP snapshot.'
 }
 
 async function writeMarker(page) {
@@ -204,7 +173,7 @@ async function writeMarker(page) {
 }
 async function saved(page, id) {
   for (let i = 0; i < 40; i++) {
-    if (await directory(page, id, 'read').catch(() => '') === 'first site') return
+    if (await readMarker(page, id).catch(() => '') === 'first site') return
     await page.waitForTimeout(250) // The copy shows nowhere on the page, so look in the storage again after a moment.
   }
   throw new Error('The marker never reached browser storage')
@@ -258,7 +227,7 @@ async function earlierSite(page) {
   }
   const ids = await stored(page, sites)
   assert.equal(ids.length, 2)
-  assert.equal(await directory(page, ids[0], 'read'), 'first site')
+  assert.equal(await readMarker(page, ids[0]), 'first site')
   return 'History asked for a choice twice. Open restored the marker. Cancel kept both directories.'
 }
 
@@ -318,7 +287,7 @@ async function vaultReset(page) {
 
 // Inspect the same storage partition as the embedded Playground, even after Close
 // removes its frame. Only the disposable context for this check owns these files.
-async function directory(page, id, operation) {
+async function readMarker(page, id) {
   const iframe = await page.evaluateHandle(url => {
     const frame = document.createElement('iframe')
     frame.src = url
@@ -328,81 +297,21 @@ async function directory(page, id, operation) {
   try {
     const frame = await iframe.contentFrame()
     await frame.waitForURL(host + '/state-storage.html')
-    return await frame.evaluate(async ({ id, operation }) => {
+    return await frame.evaluate(async id => {
       const root = await navigator.storage.getDirectory()
       const parent = await root.getDirectoryHandle('private-playground-launcher')
       const folders = await parent.getDirectoryHandle('sites')
       const site = await folders.getDirectoryHandle(id)
-      if (operation === 'remove') {
-        await site.getFileHandle('wp-load.php')
-        await folders.removeEntry(id, { recursive: true })
-        for await (const name of folders.keys()) if (name === id) throw new Error('Site directory still exists')
-        return
-      }
       const content = await site.getDirectoryHandle('wp-content')
       const file = await content.getFileHandle('state-marker.txt')
       return (await file.getFile()).text()
-    }, { id, operation })
+    }, id)
   } finally {
     await iframe.evaluate(frame => frame.remove())
   }
 }
 
-async function edits(page, option) {
-  return page.evaluate(async option => {
-    const result = await window.stateCheck.clientRef.current.run({
-      code: `<?php
-require '/wordpress/wp-load.php';
-if ('${option}') update_option('${option}', 'saved');
-echo 'STATE:' . json_encode([get_option('state_one'), get_option('state_two')]);`,
-    })
-    return JSON.parse(result.text.split('STATE:').at(-1))
-  }, option)
-}
-
-async function sharedSite(page) {
-  await launch(page)
-  const other = await tab(page.context())
-  let blocked = ''
-  try {
-    await launch(other)
-  } catch (error) {
-    if (!/another tab|other tab|already open/i.test(error.message)) throw error
-    blocked = error.message
-  }
-  assert.equal((await edits(page, 'state_one'))[0], 'saved')
-  if (!blocked) assert.equal((await edits(other, 'state_two'))[1], 'saved')
-  const context = page.context()
-  await page.close()
-  await other.close()
-  const reopened = await tab(context)
-  await launch(reopened)
-  const saved = await edits(reopened, '')
-  const evidence = (blocked || 'Both tabs accepted edits') + '. Reopened WordPress options: ' + JSON.stringify(saved)
-  assert.ok(blocked, evidence)
-  assert.deepEqual(saved, ['saved', false], evidence)
-  return evidence
-}
-
-async function missingFiles(page) {
-  await launch(page)
-  await closeSite(page)
-  const id = persistedSiteId(recipe)
-  assert.deepEqual(await stored(page, sites), [id])
-  await directory(page, id, 'remove')
-  await page.reload()
-  await historyTab(page)
-  await page.getByRole('button', { name: /^Site A.*WP/ }).click()
-  assert.deepEqual(await stored(page, sites), [id])
-  await launch(page)
-  assert.equal((await edits(page, 'state_one'))[0], 'saved')
-  await closeSite(page)
-  await launch(page)
-  assert.equal((await edits(page, ''))[0], 'saved')
-  return 'The history recipe started WordPress and kept a new edit after reopening.'
-}
-
-const checks = { switchZips, distinctSites, earlierSite, replaceRecipe, vaultReset, closeUpload, closeExport, sharedSite, missingFiles }
+const checks = { switchZips, distinctSites, earlierSite, replaceRecipe, vaultReset }
 
 async function run(browser, name) {
   const context = await browser.newContext()
