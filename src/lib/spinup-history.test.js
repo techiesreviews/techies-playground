@@ -113,3 +113,12 @@ test('history keeps a separate browser site for each full recipe name', () => {
   }
   assert.deepEqual(records.map((record) => record.recipe.name), ['東京', '京都'])
 })
+
+test('starting again from a saved recipe keeps the same history row and updates the launch time', () => {
+  const saved = { ...recipe, storage: 'browser', wordpress: '7.2' }
+  const first = appendSpinup([], { recipe: saved }, '2026-12-01T10:00:00Z', 'saved')
+  const newer = appendSpinup(first, { recipe: { ...saved, name: 'Another' } }, '2026-12-02T10:00:00Z', 'other')
+  const rebuilt = appendSpinup(newer, { recipe: saved, rebuild: true }, '2026-12-03T10:00:00Z')
+  assert.deepEqual(rebuilt.map(row => row.id), ['saved', 'other'])
+  assert.equal(rebuilt[0].launchedAt, '2026-12-03T10:00:00.000Z')
+})

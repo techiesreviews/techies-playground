@@ -446,9 +446,32 @@ test('the storage check reads only the preview session name for an existing site
   const paths = []
   const dir = {
     async getDirectoryHandle(name, options) { assert.equal(options?.create, undefined); paths.push(name); return dir },
+    *keys() { yield 'wp-content' },
     async getFileHandle(name) { paths.push(name); return { getFile: async () => new Blob([plugin]) } },
   }
   assert.deepEqual(await inspectSavedSite(dir, 'site-a'), { scope: 'launcher-012345abcdef' })
   assert.deepEqual(paths, ['private-playground-launcher', 'sites', 'site-a', 'wp-content', 'mu-plugins', 'techies-preview.php'])
   await assert.rejects(inspectSavedSite(dir, '../other'))
+})
+
+test('only an absent or empty site folder proves the saved files are gone', async () => {
+  const { inspectSavedSite } = await import('./prepare-playground-host.mjs')
+  const absent = new DOMException('Missing', 'NotFoundError')
+  const denied = new DOMException('Denied', 'NotAllowedError')
+  const dir = {
+    async getDirectoryHandle(name, options) {
+      assert.equal(options?.create, undefined)
+      if (name === 'gone' || name === 'wp-content') throw absent
+      if (name === 'unreadable') throw denied
+      return dir
+    },
+    *keys() {},
+  }
+  assert.deepEqual(await inspectSavedSite(dir, 'gone'), { missing: true })
+  assert.deepEqual(await inspectSavedSite(dir, 'empty'), { missing: true })
+  await assert.rejects(inspectSavedSite(dir, 'unreadable'), denied)
+  dir.keys = function* () { yield 'one-file' }
+  assert.equal((await inspectSavedSite(dir, 'partial')).missing, undefined)
+  dir.keys = function* () { throw denied }
+  await assert.rejects(inspectSavedSite(dir, 'unknown'), denied)
 })

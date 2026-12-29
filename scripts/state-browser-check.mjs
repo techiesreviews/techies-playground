@@ -334,7 +334,19 @@ async function directory(page, id, operation) {
       const root = await navigator.storage.getDirectory()
       const parent = await root.getDirectoryHandle('private-playground-launcher')
       const folders = await parent.getDirectoryHandle('sites')
+      if (operation === 'absent') {
+        for await (const name of folders.keys()) if (name === id) return false
+        return true
+      }
       const site = await folders.getDirectoryHandle(id)
+      if (operation === 'break-plugin') {
+        const plugins = await (await site.getDirectoryHandle('wp-content')).getDirectoryHandle('mu-plugins')
+        const plugin = await plugins.getFileHandle('test-start.php', { create: true })
+        const writer = await plugin.createWritable()
+        await writer.write('<?php throw new Exception("Test startup failure");')
+        await writer.close()
+        return
+      }
       if (operation === 'remove') {
         await site.getFileHandle('wp-load.php')
         await folders.removeEntry(id, { recursive: true })
@@ -454,12 +466,35 @@ async function missingFiles(page) {
   await historyTab(page)
   await page.getByRole('button', { name: /^Site A.*WP/ }).click()
   assert.deepEqual(await stored(page, sites), [id])
-  await launch(page)
+  const original = await stored(page, SPINUP_HISTORY_KEY)
+  const start = page.locator('form button[type=submit]').filter({ hasText: 'Launch' })
+  const prompt = page.getByText('The saved files of "Site A" are gone. Start a new site from this recipe?', { exact: true })
+  await start.click()
+  await prompt.waitFor()
+  await shots(page, 'missing-files')
+  await button(page, 'No').click()
+  await button(page, 'Close Playground').waitFor({ state: 'hidden' })
+  assert.deepEqual(await stored(page, SPINUP_HISTORY_KEY), original)
+  assert.deepEqual(await stored(page, sites), [id])
+  assert.ok(await directory(page, id, 'absent'))
+  await start.click()
+  await prompt.waitFor()
+  await launch(page, button(page, 'Yes'))
+  assert.deepEqual(await stored(page, sites), [id])
+  assert.deepEqual((await stored(page, SPINUP_HISTORY_KEY)).map(row => row.id), [original[0].id])
   assert.equal((await edits(page, 'state_one'))[0], 'saved')
   await closeSite(page)
   await launch(page)
   assert.equal((await edits(page, ''))[0], 'saved')
-  return 'The history recipe started WordPress and kept a new edit after reopening.'
+  await writeMarker(page)
+  await closeSite(page)
+  await directory(page, id, 'break-plugin')
+  await start.click()
+  const error = page.getByRole('alert').filter({ visible: true }).first()
+  await error.or(prompt).first().waitFor({ timeout: 180000 })
+  assert.equal(await prompt.isVisible(), false)
+  assert.equal(await directory(page, id, 'read'), 'first site')
+  return 'No kept the history and folder untouched. Yes restored the same ID and row. An edit survived reopening. A plugin error offered no replacement.'
 }
 
 const checks = { switchZips, distinctSites, earlierSite, replaceRecipe, vaultReset, closeUpload, closeExport, sharedSite, missingFiles }

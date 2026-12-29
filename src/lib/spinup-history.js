@@ -78,7 +78,12 @@ export function updateSpinupHistory(storage, update) {
   return records
 }
 
-export function appendSpinup(records, { recipe, plugins, theme }, launchedAt = new Date().toISOString(), id = crypto.randomUUID()) {
+export function appendSpinup(records, { recipe, plugins, theme, rebuild = false }, launchedAt = new Date().toISOString(), id = crypto.randomUUID()) {
+  if (rebuild && recipe.storage === 'browser') {
+    const identity = siteIdentity(recipe)
+    const previous = records.find(row => row.recipe.storage === 'browser' && siteIdentity(row.recipe) === identity)
+    if (previous) id = previous.id
+  }
   const record = normalizeSpinup({ id, launchedAt, recipe, plugins, theme })
   return keepLatestBrowserEnvironment([record, ...records]).slice(0, MAX_SPINUP_HISTORY)
 }

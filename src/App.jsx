@@ -156,6 +156,7 @@ const CHANGELOG_ENTRIES = [
     summary: 'If your saved site is open in another tab, you can ask to open it here instead.',
     changes: [
       'Close all older Playground tabs before you use the new version.',
+      'If the saved files are gone, you can start again from the recipe in Past spin-ups.',
       'Playground waits for the first tab to save your changes. If saving fails, the site stays open there.',
     ],
   },
@@ -1390,7 +1391,7 @@ function FeaturedPluginCard({ plugin, selected, onToggle }) {
   )
 }
 
-function SiteDialog({ message, action, onAction, onCancel }) {
+function SiteDialog({ message, action, onAction, onCancel, cancelLabel = 'Cancel' }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -1409,7 +1410,7 @@ function SiteDialog({ message, action, onAction, onCancel }) {
         {(action || onCancel) && (
           <div className="flex flex-wrap gap-2">
             {action && <button type="button" onClick={onAction} className="min-h-11 rounded-lg bg-teal-700 px-4 py-2 text-sm/5 font-medium text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-teal-900">{action}</button>}
-            {onCancel && <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-neutral-200">Cancel</button>}
+            {onCancel && <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-neutral-200">{cancelLabel}</button>}
           </div>
         )}
       </div>
@@ -2539,14 +2540,29 @@ export default function App() {
       if (launchId !== launchIdRef.current) return
       const site = usesBrowserStorage ? await openSavedSite(siteId, launchAbort.signal) : null
       if (launchId !== launchIdRef.current) return
-      const hasPersistedSite = usesBrowserStorage && readSiteIds(localStorage, PERSISTED_SITES_KEY).has(siteId)
-      if (hasPersistedSite && navigator.locks) {
+      let hasPersistedSite = usesBrowserStorage && readSiteIds(localStorage, PERSISTED_SITES_KEY).has(siteId)
+      let rebuild = false
+      if (hasPersistedSite) {
         const saved = await checkSavedSite(siteId, launchAbort.signal)
         if (launchId !== launchIdRef.current) return
-        if (saved.scope && await previewSessionAlive(saved.scope)) {
+        if (navigator.locks && saved.scope && await previewSessionAlive(saved.scope)) {
           throw new Error('Close the older Playground tab that has this site open, then try again.')
         }
         if (launchId !== launchIdRef.current) return
+        if (saved.missing) {
+          const signal = launchAbort.signal
+          await new Promise(resolve => {
+            signal.addEventListener('abort', resolve, { once: true })
+            setSiteDialog({
+              message: `The saved files of "${runtimeRecipe.name}" are gone. Start a new site from this recipe?`,
+              action: 'Yes', cancelLabel: 'No', onCancel: closePlayground,
+              onAction: () => { signal.removeEventListener('abort', resolve); setSiteDialog(null); resolve() },
+            })
+          })
+          if (launchId !== launchIdRef.current) return
+          rebuild = true
+          hasPersistedSite = false
+        }
       }
       const mountDescriptor = {
         device: { type: 'opfs', path: `private-playground-launcher/sites/${siteId}` },
@@ -2593,6 +2609,11 @@ echo 'PLAYGROUND_WORDPRESS_VERSION:' . $wp_version;
         throw new Error(`Playground started WordPress ${launchedWordPressVersion}, but the latest stable release is ${expectedLatestWordPressVersion}.`)
       }
       if (usesBrowserStorage && !hasPersistedSite) {
+        if (rebuild) {
+          const saved = await checkSavedSite(siteId, launchAbort.signal)
+          if (launchId !== launchIdRef.current) return
+          if (!saved.missing) throw new Error('Saved files appeared while WordPress was starting. Launch again to open them.')
+        }
         site.mounting = client.mountOpfs(mountDescriptor).then(() => {
           site.client = client
           return rememberPersistedSite(siteId)
@@ -2728,7 +2749,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
         site.scope = scope
         site.ready = true
       }
-      saveSpinupHistory((current) => appendSpinup(current, { recipe: historyRecipe, plugins: installedPlugins, theme: installedTheme }))
+      saveSpinupHistory((current) => appendSpinup(current, { recipe: historyRecipe, plugins: installedPlugins, theme: installedTheme, rebuild }))
       if (checksInSetup(launchedRecipe).length) {
         watchPages(client)
         if (checksGate(checksLicenseIds, licenseResults, siteActiveIds).ready) runChecks(client, { auto: true })
