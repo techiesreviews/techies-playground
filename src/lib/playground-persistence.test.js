@@ -161,3 +161,16 @@ test('an earlier site that appears while waiting for the lock also asks outside 
   assert.equal(questions, 1)
   assert.notEqual(id, base)
 })
+
+test('two Unicode spellings with the same short folder name get a site each', async () => {
+  const { claimSite, readSiteOwners, siteIdentity } = await import('./playground-persistence.js')
+  const data = new Map()
+  const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) }
+  const spellings = ['NFC', 'NFD'].map((form) => ({ name: 'ガイド'.normalize(form), wordpress: '7.1', php: '8.3' }))
+  assert.equal(persistedSiteId(spellings[0]), persistedSiteId(spellings[1]))
+  const claim = (recipe) => claimSite(recipe, storage, 'sites', undefined, () => assert.fail())
+  const ids = [await claim(spellings[0]), await claim(spellings[1])]
+  assert.notEqual(ids[0], ids[1])
+  assert.deepEqual([...readSiteOwners(storage, 'sites')], ids.map((id, i) => [id, siteIdentity(spellings[i])]))
+  assert.deepEqual([await claim(spellings[0]), await claim(spellings[1])], ids)
+})
