@@ -101,12 +101,21 @@ test('earlier sites open silently for My Shop and remember both answers for othe
   }
 })
 
-test('site owners accept only runtime folder names and preserve unreadable records', async () => {
+test('a damaged saved-site list or owner list stays untouched and offers a temporary launch', async () => {
   const { claimSite } = await import('./playground-persistence.js')
   const recipe = { name: 'Shop', wordpress: '7.1', php: '8.3' }
-  const storage = {
-    getItem: (key) => key === 'sites' ? '[]' : JSON.stringify([['../shop', JSON.stringify(['Shop', '7.1', '8.3'])]]),
-    setItem: () => assert.fail(),
+  for (const [key, values] of [
+    ['sites', ['{', '{}', '["../shop"]', '[null]']],
+    ['sites:owners', ['{', 'null', '[["../shop","owner"]]', '[["shop","{"]]']],
+  ]) {
+    for (const raw of values) {
+      const storage = {
+        getItem: name => name === key ? raw : '[]',
+        setItem: () => assert.fail('damaged lists must stay untouched'),
+      }
+      await assert.rejects(async () => claimSite(recipe, storage, 'sites'), {
+        message: "Your saved sites list could not be read. Launch a temporary site, or clear this site's data in your browser.",
+      })
+    }
   }
-  assert.throws(() => claimSite(recipe, storage, 'sites'), /owners could not be read/)
 })
