@@ -97,11 +97,6 @@ export function pluginLabelFromFilename(filename) {
   return (basename.replace(VERSION_SUFFIX, '') || basename).replace(/[-_.]+/g, ' ').trim()
 }
 
-// The same name can be stored as one character or as a letter plus its accent.
-export function fullRecipeName(name) {
-  return name.trim().normalize('NFC')
-}
-
 export function normalizePluginId(filename) {
   const basename = filename.replace(/\.zip$/i, '')
   const withoutVersion = basename.replace(VERSION_SUFFIX, '')
