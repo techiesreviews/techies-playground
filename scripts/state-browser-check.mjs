@@ -74,7 +74,7 @@ async function prepare() {
         return "import * as checkVault from './lib/license-vault.js'\n" +
           source.replace(ref, ref + '\n  window.stateCheck = { clientRef, vault: checkVault, getPlugin }')
             .replace('await startedClient.isReady()', `await startedClient.isReady()
-              if (window.stateCheck.failStartup && site?.client) {
+              if (window.failStartup && site?.client) {
                 site.client = { run: async () => { throw new Error('Save failed') } }
                 throw new Error('Plugin setup failed.')
               }`)
@@ -589,14 +589,16 @@ async function missingFiles(page) {
   assert.equal((await edits(page, ''))[0], 'saved')
   await writeMarker(page)
   await closeSite(page)
-  await page.evaluate(() => { window.stateCheck.failStartup = true })
+  await page.evaluate(() => { window.failStartup = true })
   await start.click()
-  await page.getByText('Plugin setup failed. Your changes could not be saved.', { exact: true }).waitFor({ timeout: 180000 })
+  const startupError = page.getByText('Plugin setup failed. Your changes could not be saved.', { exact: true })
+  await startupError.or(snapshot(page)).first().waitFor({ timeout: 180000 })
+  assert.ok(await startupError.isVisible(), 'The startup failure did not interrupt the launch')
   await shots(page, 'startup-save-failed')
   await button(page, 'Close without saving').click()
   await button(page, 'Close Playground').waitFor({ state: 'hidden' })
   assert.equal(await directory(page, id, 'read'), 'first site')
-  await page.evaluate(() => { window.stateCheck.failStartup = false })
+  await page.evaluate(() => { window.failStartup = false })
   await directory(page, id, 'break-plugin')
   await start.click()
   const error = page.getByRole('alert').filter({ visible: true }).first()
