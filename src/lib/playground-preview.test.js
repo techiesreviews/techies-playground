@@ -91,3 +91,11 @@ test('launcher scopes keep Playground URLs within the IDNA label limit', () => {
     assert.deepEqual(parsePreviewUrl(`#preview=${encodeURIComponent(`${PLAYGROUND_ORIGIN}/scope:${value}/`)}`)?.scope, value)
   }
 })
+
+test('only a live session answers the scope saved by an earlier launcher', async t => {
+  const { hostPreviewSession, previewSessionAlive } = await import('./playground-preview.js')
+  const stop = hostPreviewSession(scope)
+  t.after(stop)
+  assert.equal(await previewSessionAlive(scope, 500), true)
+  assert.equal(await previewSessionAlive('launcher-other', 20), false)
+})

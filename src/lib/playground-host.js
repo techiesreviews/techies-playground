@@ -77,3 +77,28 @@ export function withTimeout(promise, milliseconds, message) {
   })
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
 }
+
+// A separate frame runs only the host's read-only check, before WordPress starts.
+export async function checkSavedSite(id, signal) {
+  if (PLAYGROUND_ORIGIN === 'https://playground.wordpress.net') return {}
+  const frame = document.createElement('iframe')
+  frame.hidden = true
+  frame.src = PLAYGROUND_REMOTE_URL + '#saved-site'
+  const message = 'Could not check the saved site. Please try again.'
+  const listeners = new AbortController()
+  try {
+    return await withTimeout(new Promise((resolve, reject) => {
+      signal.throwIfAborted()
+      signal.addEventListener('abort', () => reject(signal.reason), { signal: listeners.signal })
+      window.addEventListener('message', ({ source, origin, data }) => {
+        if (source !== frame.contentWindow || origin !== PLAYGROUND_ORIGIN) return
+        if (data === 'site-check-ready') source.postMessage({ type: 'inspect-site', id }, origin)
+        if (data?.type === 'site-checked') data.result ? resolve(data.result) : reject(new Error(message))
+      }, { signal: listeners.signal })
+      document.body.append(frame)
+    }), 10_000, message)
+  } finally {
+    listeners.abort()
+    frame.remove()
+  }
+}

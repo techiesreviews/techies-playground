@@ -438,3 +438,17 @@ test('refuses to write into a folder that already has files', async (t) => {
   await writeFile(path.join(out, 'stale.txt'), 'old')
   await assert.rejects(preparePlaygroundHost({ source, out, launcherOrigins: ['https://play.techies.tools'], phpVersions: offered }), /not empty/)
 })
+
+test('the storage check reads only the preview session name for an existing site', async () => {
+  const { inspectSavedSite } = await import('./prepare-playground-host.mjs')
+  const { buildPreviewPlugin } = await import('../src/lib/playground-preview.js')
+  const plugin = buildPreviewPlugin('https://play.techies.tools', 'launcher-012345abcdef')
+  const paths = []
+  const dir = {
+    async getDirectoryHandle(name, options) { assert.equal(options?.create, undefined); paths.push(name); return dir },
+    async getFileHandle(name) { paths.push(name); return { getFile: async () => new Blob([plugin]) } },
+  }
+  assert.deepEqual(await inspectSavedSite(dir, 'site-a'), { scope: 'launcher-012345abcdef' })
+  assert.deepEqual(paths, ['private-playground-launcher', 'sites', 'site-a', 'wp-content', 'mu-plugins', 'techies-preview.php'])
+  await assert.rejects(inspectSavedSite(dir, '../other'))
+})

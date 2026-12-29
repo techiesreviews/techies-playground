@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import * as persistence from './playground-persistence.js'
+
+// Only the current callback can free the lock, by settling its promise.
+function browserLocks() {
+  let held = false
+  let next
+  return {
+    async request(name, options, use) {
+      assert.equal(name, 'sites:one')
+      assert.equal(options.steal, undefined)
+      if (held && options.ifAvailable) return use(null)
+      if (held) await new Promise((resolve, reject) => {
+        next = resolve
+        options.signal.addEventListener('abort', () => { next = null; reject(options.signal.reason) }, { once: true })
+      })
+      held = true
+      try { await use({ name }) } finally { held = false; next?.(); next = null }
+    },
+    get held() { return held },
+    get waiting() { return Boolean(next) },
+  }
+}
+
+function open(locks, options = {}) {
+  return persistence.requestSiteLock('sites:one', { locks, signal: new AbortController().signal, ...options })
+}
+
+test('a second launch needs permission and cannot mount until the holder finishes saving', async t => {
+  const locks = browserLocks()
+  const started = Promise.withResolvers()
+  const saved = Promise.withResolvers()
+  const events = []
+  const first = await open(locks, { handOver: async () => {
+    await persistence.finishSiteWrites({
+      run: async () => events.push('request'),
+      unmountOpfs: async path => { events.push(path); started.resolve(); await saved.promise },
+    })
+    events.push('close')
+    first.release()
+  } })
+  t.after(() => first.release())
+  assert.equal(await open(locks), 'busy')
+  const second = open(locks, { takeOver: true })
+  await started.promise
+  assert.ok(locks.held && locks.waiting)
+  saved.resolve()
+  const holder = await second
+  t.after(() => holder.release())
+  assert.deepEqual(events, ['request', '/wordpress', 'close'])
+  await holder.release()
+  assert.equal(locks.held, false)
+})
+
+test('a failed final write leaves the original owner in place and permits a retry', async t => {
+  const locks = browserLocks()
+  let attempts = 0
+  const first = await open(locks, { handOver: async () => {
+    await persistence.finishSiteWrites({
+      run: async () => {},
+      unmountOpfs: async () => { if (!attempts++) throw new Error('full') },
+    })
+    first.release()
+  } })
+  t.after(() => first.release())
+  assert.equal(await open(locks, { takeOver: true }), 'failed')
+  assert.equal(await open(locks), 'busy')
+  const second = await open(locks, { takeOver: true })
+  await second.release()
+  assert.equal(attempts, 2)
+  assert.equal(locks.held, false)
+})
+
+test('timeout and cancel withdraw pending requests and never displace a silent owner', async t => {
+  const locks = browserLocks()
+  const first = await open(locks)
+  t.after(() => first.release())
+  assert.equal(await open(locks, { takeOver: true, timeoutMs: 20 }), 'timeout')
+  const abort = new AbortController()
+  const second = open(locks, { takeOver: true, signal: abort.signal })
+  abort.abort()
+  await assert.rejects(second, { name: 'AbortError' })
+  assert.ok(locks.held && !locks.waiting)
+  await first.release()
+  assert.equal(locks.held, false)
+})
+
+test('a launch without Web Locks needs no permission', async () => {
+  const lock = await open(undefined)
+  await lock.release()
+})

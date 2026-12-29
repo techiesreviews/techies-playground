@@ -1,0 +1,21 @@
+# Open a saved site in one tab at a time
+
+- Date: 2026-12-29
+- Owner: Playground
+- Status: complete
+- Disposition: kept
+- Related version: 0.16.4
+- Related checks: [Saved sites and recipes](2026-12-29-state-browser-checks.md)
+
+## Goal and decision
+
+Two tabs could edit separate copies of the same saved WordPress site. Only one copy survived. A lock on the index protects the list of sites for a moment. Each site now has its own Web Lock for as long as it can write. Forcing a takeover would risk losing a change, so the second tab asks first.
+
+The first tab waits for a final PHP request and for Playground's `unmountOpfs` to finish writing to browser storage. A failed save keeps the site open in that tab. Temporary sites need no lock. See the [states](../state-machines.md#opening-a-saved-site-in-two-tabs), [storage contract](../data-contracts.md#opfs-wordpress-data) and [launch sequence](../architecture.md#persistence-lifecycle).
+
+## Tests and result
+
+- Agent Kit reported five failing lock and preview tests and one failing host test before implementation. All 233 affected tests passed afterward.
+- Chromium ran `sharedSite` with WordPress 7.2, PHP 8.3, browser storage and networking off. Cancel left the first site running. A silent channel timed out after ten seconds. An injected error on the final save kept the first site open. Retry restored its last edit in the second tab. Closing that tab without a goodbye freed the lock and the next launch read the same edit.
+- The released launcher at `1a73fac` ran under `/released/` beside the test launcher at `/` on the same origin. After writing its preview plugin to storage it held no Web Lock. Before this change both tabs accepted different edits. With the change, the new tab waited for the user to close the older tab before it could launch.
+- The released tab can prove it is open by answering a ping. A frozen tab or one that has yet to write the preview plugin can go undetected. The changelog asks users to close older tabs before upgrading.

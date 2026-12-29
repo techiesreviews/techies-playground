@@ -27,8 +27,8 @@ import {
 import { installTheme, zipWpContent } from '@wp-playground/blueprints'
 import { createPackageUploadQueue, detectPackageType, liveUploadOutcome, registerPackageDrop, uploadControlLabel } from './lib/package-upload'
 import { installUploadedPlugin, uploadedPluginLicenses } from './lib/uploaded-plugins'
-import { buildPreviewPlugin, createLauncherScope, hostPreviewSession } from './lib/playground-preview'
-import { PLAYGROUND_ORIGIN, PLAYGROUND_READY_TIMEOUT_MS, PLAYGROUND_REMOTE_URL, startPlaygroundWithin } from './lib/playground-host'
+import { buildPreviewPlugin, createLauncherScope, hostPreviewSession, previewSessionAlive } from './lib/playground-preview'
+import { PLAYGROUND_ORIGIN, PLAYGROUND_READY_TIMEOUT_MS, PLAYGROUND_REMOTE_URL, checkSavedSite, startPlaygroundWithin } from './lib/playground-host'
 import {
   DEFAULT_RECIPE,
   buildPlaygroundBlueprint,
@@ -68,6 +68,8 @@ import {
 import {
   migrateStorageDefault,
   claimSite,
+  requestSiteLock,
+  finishSiteWrites,
   readSiteIds,
   readSiteOwners,
   persistedSitesKey,
@@ -147,6 +149,16 @@ const PERSISTED_SITES_KEY = persistedSitesKey(PLAYGROUND_ORIGIN)
 const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-storage-default-v1'
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
+  {
+    version: '0.16.4',
+    date: 'December 29, 2026',
+    title: 'Move a saved site between tabs',
+    summary: 'If your saved site is open in another tab, you can ask to open it here instead.',
+    changes: [
+      'Close all older Playground tabs before you use the new version.',
+      'Playground waits for the first tab to save your changes. If saving fails, the site stays open there.',
+    ],
+  },
   {
     version: '0.16.3',
     date: 'December 28, 2026',
@@ -1378,6 +1390,33 @@ function FeaturedPluginCard({ plugin, selected, onToggle }) {
   )
 }
 
+function SiteDialog({ message, action, onAction, onCancel }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="site-message"
+      onCancel={event => { event.preventDefault(); onCancel?.() }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-5 text-neutral-950 shadow-2xl ring-1 ring-neutral-950/10 backdrop:bg-neutral-950/40"
+    >
+      <div className="grid gap-4">
+        <p id="site-message" role="status" className="text-pretty text-base/6 font-medium [overflow-wrap:anywhere]">{message}</p>
+        {(action || onCancel) && (
+          <div className="flex flex-wrap gap-2">
+            {action && <button type="button" onClick={onAction} className="min-h-11 rounded-lg bg-teal-700 px-4 py-2 text-sm/5 font-medium text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-teal-900">{action}</button>}
+            {onCancel && <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-neutral-200">Cancel</button>}
+          </div>
+        )}
+      </div>
+    </dialog>
+  )
+}
+
 export default function App() {
   const [isDraggingPackages, setIsDraggingPackages] = useState(false)
   const [uploadMessage, setUploadMessage] = useState('')
@@ -1411,6 +1450,8 @@ export default function App() {
   const replacementZipInputRef = useRef(null)
   const themeZipInputRef = useRef(null)
   const replacementThemeZipInputRef = useRef(null)
+  const siteRef = useRef(null)
+  const [siteDialog, setSiteDialog] = useState(null)
   const clientRef = useRef(null)
   const stopPreviewSessionRef = useRef(null)
   useEffect(() => () => stopPreviewSessionRef.current?.(), [])
@@ -2298,11 +2339,79 @@ export default function App() {
     setThemes(await listThemes())
   }
 
-  function closePlayground() {
+  function siteNotice(message) {
+    setSiteDialog({ message, action: 'OK', onAction: () => setSiteDialog(null) })
+  }
+
+  async function openSavedSite(siteId, signal) {
+    const site = {}
+    async function handOver() {
+      if (site !== siteRef.current || !site.ready || site.closing) return
+      if (!await closePlayground(true)) throw new Error('Save failed')
+    }
+    let takeOver = false
+    while (!signal.aborted) {
+      const result = await requestSiteLock(`${PERSISTED_SITES_KEY}:${siteId}`, {
+        locks: navigator.locks, signal, handOver, takeOver,
+      })
+      if (typeof result !== 'string') {
+        if (signal.aborted) { result.release(); return }
+        setSiteDialog(null)
+        site.release = result.release
+        siteRef.current = site
+        return site
+      }
+      if (signal.aborted) return
+      await new Promise(resolve => {
+        signal.addEventListener('abort', resolve, { once: true })
+        setSiteDialog({
+          message: result === 'busy' ? 'This saved site is open in another tab.'
+            : result === 'failed' ? 'The other tab could not save this site.' : 'The other tab did not respond within 10 seconds.',
+          action: result === 'busy' ? 'Open it here instead' : 'Try again',
+          onAction: () => {
+            signal.removeEventListener('abort', resolve)
+            setSiteDialog({ message: 'Waiting for the other tab…', onCancel: closePlayground })
+            resolve()
+          },
+          onCancel: closePlayground,
+        })
+      })
+      takeOver = true
+    }
+  }
+
+  async function closePlayground(handOver = false) {
+    const site = siteRef.current
+    if (site?.closing) return
+    if (site) site.closing = true
+    const client = clientRef.current
+    clientRef.current = null
+    launchIdRef.current += 1
     unlockResolveRef.current?.('closed')
     unlockResolveRef.current = null
     setUnlockPending(false)
     launchAbortRef.current?.abort()
+    stopPreviewSessionRef.current?.()
+    stopPreviewSessionRef.current = null
+    setSiteDialog(null)
+    if (site?.mounting || site?.client) {
+      setSiteDialog({ message: 'Saving changes…' })
+      try {
+        if (site.mounting) await site.mounting
+        if (site.client) await finishSiteWrites(client || site.client)
+      } catch {
+        // A failed initial mount has no journal to retry. A mounted site stays here.
+        if (site.client) {
+          site.closing = false
+          clientRef.current = client || site.client
+          launchAbortRef.current = new AbortController()
+          if (site.ready) stopPreviewSessionRef.current = hostPreviewSession(site.scope)
+          siteNotice('Your changes could not be saved, so this site stays open here.')
+          return false
+        }
+      }
+      setSiteDialog(null)
+    }
     setShowChecksPanel(false)
     setShowUpdates(false)
     setLaunchedChecks([])
@@ -2311,18 +2420,18 @@ export default function App() {
     setSiteLicensedIds([])
     setPluginUpdates({ state: 'idle' })
     setChecksRun({ state: 'idle' })
-    stopPreviewSessionRef.current?.()
-    stopPreviewSessionRef.current = null
-    launchIdRef.current += 1
     setConfirmingPlaygroundClose(false)
     setShowLicenseManager(false)
     setShowPlayground(false)
-    clientRef.current = null
     if (iframeRef.current) iframeRef.current.src = 'about:blank'
     setPlaygroundFrameKey((key) => key + 1)
     setStatus({ running: false, step: 0, message: '' })
     setBarMessage('')
-    window.requestAnimationFrame(() => launchButtonRef.current?.focus())
+    siteRef.current = null
+    if (handOver === true && site?.client) siteNotice('This site was opened in another tab. Your changes were saved.')
+    else window.requestAnimationFrame(() => launchButtonRef.current?.focus())
+    site?.release()
+    return true
   }
 
   function requestPlaygroundClose() {
@@ -2335,6 +2444,7 @@ export default function App() {
   }
 
   async function launch(candidate = recipe) {
+    if (siteRef.current) return
     const currentLicenses = licenseStorageRef.current
     if (keysBlockLaunch(candidate, currentLicenses)) return
     const missingPlugins = candidate.plugins.filter((id) => !plugins.some((plugin) => plugin.id === id))
@@ -2427,7 +2537,17 @@ export default function App() {
           (question) => window.confirm(question), () => launchId === launchIdRef.current)
         : null
       if (launchId !== launchIdRef.current) return
+      const site = usesBrowserStorage ? await openSavedSite(siteId, launchAbort.signal) : null
+      if (launchId !== launchIdRef.current) return
       const hasPersistedSite = usesBrowserStorage && readSiteIds(localStorage, PERSISTED_SITES_KEY).has(siteId)
+      if (hasPersistedSite && navigator.locks) {
+        const saved = await checkSavedSite(siteId, launchAbort.signal)
+        if (launchId !== launchIdRef.current) return
+        if (saved.scope && await previewSessionAlive(saved.scope)) {
+          throw new Error('Close the older Playground tab that has this site open, then try again.')
+        }
+        if (launchId !== launchIdRef.current) return
+      }
       const mountDescriptor = {
         device: { type: 'opfs', path: `private-playground-launcher/sites/${siteId}` },
         mountpoint: '/wordpress',
@@ -2443,7 +2563,10 @@ export default function App() {
             iframe: iframeRef.current,
             remoteUrl: PLAYGROUND_REMOTE_URL,
             scope,
-            onClientConnected: markRunning,
+            onClientConnected: connected => {
+              if (site && hasPersistedSite && !launchAbort.signal.aborted) site.client = connected
+              markRunning()
+            },
             blueprint: buildPlaygroundBlueprint(runtimeRecipe, { includeOneTimeSetup: !hasPersistedSite }),
             ...(launchedRecipe.phpExtensionManifestUrl ? {
               extensions: [{ source: { format: 'manifest', manifestUrl: launchedRecipe.phpExtensionManifestUrl } }],
@@ -2470,16 +2593,25 @@ echo 'PLAYGROUND_WORDPRESS_VERSION:' . $wp_version;
         throw new Error(`Playground started WordPress ${launchedWordPressVersion}, but the latest stable release is ${expectedLatestWordPressVersion}.`)
       }
       if (usesBrowserStorage && !hasPersistedSite) {
-        await client.mountOpfs(mountDescriptor)
-        if (launchId !== launchIdRef.current) return
-        await rememberPersistedSite(siteId)
+        site.mounting = client.mountOpfs(mountDescriptor).then(() => {
+          site.client = client
+          return rememberPersistedSite(siteId)
+        })
+        try {
+          await site.mounting
+        } finally {
+          site.mounting = null
+        }
         if (launchId !== launchIdRef.current) return
       }
       clientRef.current = client
       await client.mkdir('/wordpress/wp-content/mu-plugins')
+      if (launchId !== launchIdRef.current) return
       await client.writeFile('/wordpress/wp-content/mu-plugins/techies-preview.php', buildPreviewPlugin(window.location.href, scope))
+      if (launchId !== launchIdRef.current) return
       if (checksInSetup(launchedRecipe).length) {
         await client.writeFile(CHECKS_PLUGIN_PATH, CHECKS_PLUGIN)
+        if (launchId !== launchIdRef.current) return
         await client.writeFile(MEASURE_PLUGIN_PATH, MEASURE_PLUGIN)
       }
       if (launchId !== launchIdRef.current) return
@@ -2498,6 +2630,7 @@ echo 'PLAYGROUND_WORDPRESS_VERSION:' . $wp_version;
       const pluginFolders = new Map()
       for (const [index, id] of launchedRecipe.plugins.entries()) {
         const plugin = await getPlugin(id)
+        if (launchId !== launchIdRef.current) return
         installedPlugins.push(plugin)
         setStatus({ running: true, step: 1, message: `Installing ${plugin.label} (${index + 1} of ${launchedRecipe.plugins.length})…` })
         const result = await installUploadedPlugin(client, plugin, { isCurrent: () => launchId === launchIdRef.current })
@@ -2517,6 +2650,7 @@ echo 'PLAYGROUND_WORDPRESS_VERSION:' . $wp_version;
       })() : null
       if (launchedRecipe.theme) {
         installedTheme = await getTheme(launchedRecipe.theme)
+        if (launchId !== launchIdRef.current) return
         const themeFile = new File([installedTheme.file], installedTheme.filename, { type: 'application/zip' })
         setStatus({ running: true, step: 2, message: `Installing and activating ${installedTheme.label}…` })
         await installTheme(client, {
@@ -2590,6 +2724,10 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
       const historyRecipe = launchedRecipe.wordpress === 'latest'
         ? { ...launchedRecipe, wordpress: launchedWordPressVersion }
         : launchedRecipe
+      if (site) {
+        site.scope = scope
+        site.ready = true
+      }
       saveSpinupHistory((current) => appendSpinup(current, { recipe: historyRecipe, plugins: installedPlugins, theme: installedTheme }))
       if (checksInSetup(launchedRecipe).length) {
         watchPages(client)
@@ -2597,14 +2735,8 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
       }
     } catch (caught) {
       if (launchId !== launchIdRef.current) return
-      stopPreviewSessionRef.current?.()
-      stopPreviewSessionRef.current = null
-      clientRef.current = null
-      if (iframeRef.current) iframeRef.current.src = 'about:blank'
-      setPlaygroundFrameKey((key) => key + 1)
-      setShowPlayground(false)
-      setError(caught instanceof Error ? caught.message : 'Playground failed to start.')
-      setStatus((current) => ({ ...current, running: false }))
+      const closed = await closePlayground()
+      if (closed && launchIdRef.current === launchId + 1) setError(caught instanceof Error ? caught.message : 'Playground failed to start.')
     }
   }
   launchRef.current = launch
@@ -2648,7 +2780,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
         </div>
       )}
       <AppHeader onImportRecipe={handleRecipeImport} />
-      <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10 lg:px-10">
+      <main inert={showPlayground} className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-10 lg:px-10">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[13fr_7fr] lg:items-start">
           <div className="min-w-0">
             <div>
@@ -3368,6 +3500,7 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
           </div>
         </div>
       </section>
+      {siteDialog && <SiteDialog key={siteDialog.message} {...siteDialog} />}
       {showLicenseManager && <LicenseManager packages={licensePackages} anchorRef={licenseManagerAnchorRef} fillResults={fillResults} onRecordsChange={refreshLicenseRecords} onClose={(restoreFocus) => { setShowLicenseManager(false); if (restoreFocus) licenseManagerAnchorRef.current?.focus() }} />}
     </div>
   )

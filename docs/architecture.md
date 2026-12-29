@@ -151,6 +151,10 @@ The original launcher must remain open. Native context-menu navigation and plugi
 
 The launcher asks about an ambiguous earlier folder before requesting the saved-site lock. Under the lock it checks the latest site IDs and owners before recording the owner. An unreadable list stops a browser-saved launch. Temporary launches skip those lists.
 
+Where Web Locks are available, the launcher takes a lock for the host and site ID before starting WordPress. A second launcher can ask for a handover over a BroadcastChannel. It can start only after the browser gives it the lock. A timeout cancels its request. Close and handover send a final PHP request and await `unmountOpfs('/wordpress')`, which drains the file journal before detaching. If that fails, the original tab keeps its lock and offers another attempt.
+
+Before a resume, the launcher asks a hidden `remote.html#saved-site` frame to read the saved preview session name. The host stops before starting WordPress. It answers only its parent on an allowed launcher origin. A reply to a ping on the saved preview channel identifies an older tab that still has the site open. Older versions can miss a ping, so users should close those tabs before upgrading.
+
 For a new browser-saved site, the Blueprint performs WordPress installation and one-time setup. After readiness, `mountOpfs` synchronizes `/wordpress` from memory into `private-playground-launcher/sites/<site-id>` and the site ID is remembered.
 
 For a known site, `startPlaygroundWeb` receives the mount with `opfs-to-memfs`, `shouldInstallWordPress: false`, and a Blueprint with one-time Multisite/WXR setup omitted. Normal safe configuration steps and package installation can still run.

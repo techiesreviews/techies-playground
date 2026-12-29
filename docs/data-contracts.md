@@ -196,6 +196,8 @@ When the launcher's `listLicenseMetadata()` read fails, encrypted IndexedDB reco
 - Base path: `private-playground-launcher/sites/`.
 - The site folder uses the normalized name and versions. A short code distinguishes other owners within the 96-character limit. The launcher checks ownership even when the code matches.
 - Mountpoint inside Playground: `/wordpress`.
+- The Web Lock and handover channel use the host's saved-site list key followed by `:` and the site ID. They carry no WordPress data. The separate lock on the list ends after each update.
+- The host's read-only check accepts one site ID from its parent launcher and can return the preview session name (`launcher-` and 12 hex digits). Files stay in the host's browser storage.
 
 OPFS contains the WordPress filesystem and SQLite-backed site state. It is distinct from recipe/history metadata. Clearing origin data can remove localStorage, IndexedDB, and OPFS.
 

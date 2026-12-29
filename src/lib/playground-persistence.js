@@ -126,3 +126,63 @@ export function requestPersistentStorage(storage) {
     // Persistence is a best-effort request; the site still runs without it.
   }
 }
+
+// A normal launch never queues. Only the button in the other tab can start a wait.
+// The channel carries requests, never permission to mount. Only Web Locks grant that.
+export function requestSiteLock(name, { locks, signal, handOver, takeOver = false, timeoutMs = 10_000 }) {
+  if (!locks) return { release() {} }
+  const channel = new BroadcastChannel(name)
+  const wait = new AbortController()
+  const requestId = crypto.randomUUID()
+  const expires = Date.now() + timeoutMs
+  let timer
+  function cancel() { wait.abort(signal.reason) }
+  function stopWaiting() {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', cancel)
+  }
+
+  return new Promise((resolve, reject) => {
+    if (takeOver) {
+      signal.addEventListener('abort', cancel, { once: true })
+      timer = setTimeout(() => wait.abort('timeout'), timeoutMs)
+      channel.onmessage = ({ data }) => {
+        if (data?.requestId !== requestId || wait.signal.aborted) return
+        if (data.type === 'failed') wait.abort('failed')
+        if (data.type === 'ready') channel.postMessage({ type: 'confirm', requestId, expires })
+      }
+      channel.postMessage({ type: 'ask', requestId, expires })
+    }
+    const options = takeOver ? { signal: wait.signal } : { ifAvailable: true }
+    const finished = locks.request(name, options, async lock => {
+      stopWaiting()
+      signal.throwIfAborted()
+      if (!lock) return resolve('busy')
+      // Confirm the requester is still listening before closing a tab that was frozen.
+      channel.onmessage = async ({ data }) => {
+        if (!handOver || data?.expires <= Date.now()) return
+        if (data?.type === 'ask') channel.postMessage({ type: 'ready', requestId: data.requestId })
+        if (data?.type !== 'confirm') return
+        try {
+          await handOver()
+        } catch {
+          // A failed save keeps the mount and lock alive for another attempt.
+          channel.postMessage({ type: 'failed', requestId: data.requestId })
+        }
+      }
+      await new Promise(release => resolve({ release() { release(); return finished } }))
+    }).catch(error => {
+      if (['timeout', 'failed'].includes(wait.signal.reason)) resolve(wait.signal.reason)
+      else reject(error)
+    }).finally(() => {
+      stopWaiting()
+      channel.close()
+    })
+  })
+}
+
+export async function finishSiteWrites(client) {
+  // A PHP request after the current one lets it finish before the final journal drain.
+  await client.run({ code: '<?php' })
+  await client.unmountOpfs('/wordpress')
+}

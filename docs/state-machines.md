@@ -57,6 +57,25 @@ An earlier site without an owner opens directly for names made of English letter
 
 See `lib/playground-persistence.test.js` for site IDs, storage choices and history labels.
 
+### Opening a saved site in two tabs
+
+A Web Lock covers one site ID on one Playground host. The short lock on the list of IDs ends before either tab waits for the site. Temporary sites and browsers without Web Locks keep their usual launch path.
+
+| State | Who can write? | What happens next? |
+| --- | --- | --- |
+| Free | Nobody | The first tab to get the lock checks the saved files before mounting. |
+| Held here | Only this tab | This tab keeps the lock while starting, editing and saving the site. |
+| Held in another tab | Only the other tab | This tab offers Open it here instead or Cancel. It has no running site. |
+| Asked to hand over | Only the current holder | The requesting tab waits up to ten seconds. Cancel or a timeout ends the wait. Try again makes a new request. |
+| Handing over | Only the holder, to finish work | Stop new work, finish the running request and wait for Playground to save and detach the files. If saving fails, keep the lock for another try. |
+| Save failed | Only the original holder | Keep its site and lock. Tell both tabs the save failed. The requester can try again or cancel. |
+| Taken over | Only the new holder | The old tab closes the site and reports a confirmed save. The new tab reads the saved site only after the browser grants the lock. |
+| Holder gone | Nobody until the next grant | The browser releases the lock when the tab disappears. The next holder can open whatever reached storage. |
+
+An older launcher has no Web Lock. If its preview channel answers for this site's saved session, leave the site there and ask the user to close that tab. A silent channel cannot rule out a frozen tab or an older launch that has yet to save its session. Close older tabs before switching versions.
+
+Closing normally also waits for the last write. A message between tabs can ask for a handover. Only the browser can grant the lock.
+
 ## Uploading ZIPs
 
 `lib/package-upload.js` queues each batch from the picker or drop area. The queue captures the launch number, client and draft number when the user adds files. Choosing or editing a saved row, selecting history or importing a recipe changes the draft number. Starting a site changes the launch number. Saving keeps both numbers. After a switch, the remaining ZIPs still go into browser storage. The launcher reports this and skips selection and installation for the new target. In `App.jsx`, a batch moves from idle to uploading. Stored plugins can move on to installing in the active site. Themes wait for the next launch. The control reports saved, complete, partial or failed. After a switch, it says "Saved in browser" for files kept locally. The next batch can run after a failure.
