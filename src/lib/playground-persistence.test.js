@@ -92,6 +92,46 @@ test('both Unicode spellings of a name open the same saved site', async () => {
   }
 })
 
+test('sites that version 0.15.1 saved under both spellings keep their own folder and history row', async () => {
+  const { claimSite, readSiteOwners } = await import('./playground-persistence.js')
+  const { parseSpinupHistory } = await import('./spinup-history.js')
+  const { parseSavedRecipes } = await import('./saved-recipes.js')
+  const composed = { name: 'Café'.normalize('NFC'), wordpress: '7.1', php: '8.3', storage: 'browser', plugins: [] }
+  const decomposed = { ...composed, name: 'Café'.normalize('NFD') }
+  const folders = new Map([[composed, 'caf-7-1-8-3'], [decomposed, 'cafe-7-1-8-3']])
+  for (const saved of [[decomposed], [composed], [composed, decomposed], [decomposed, composed]]) {
+    // Version 0.15.1 stored only the folder names.
+    const data = new Map([['sites', JSON.stringify(saved.map(recipe => folders.get(recipe)))]])
+    const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) }
+    let questions = 0
+    const open = (recipe) => claimSite(recipe, storage, 'sites', undefined, () => { questions++; return true })
+    for (const recipe of [...saved, ...saved]) assert.equal(await open(recipe), folders.get(recipe))
+    assert.equal(questions, saved.length)
+    for (const recipe of saved) {
+      assert.match(spinupPersistenceLabel({ recipe }, new Set(folders.values()), readSiteOwners(storage, 'sites')), /^Saved environment/)
+    }
+    const rows = saved.map((recipe, i) => ({ id: 'row-' + i, launchedAt: '2026-12-01T10:00:00.000Z', recipe, plugins: [], theme: null }))
+    assert.deepEqual(parseSpinupHistory(JSON.stringify(rows)).map(row => row.recipe.name), saved.map(recipe => recipe.name))
+    const recipes = saved.map((recipe) => ({ id: folders.get(recipe).split('-')[0], savedAt: '', recipe }))
+    assert.deepEqual(parseSavedRecipes(JSON.stringify(recipes)).map(row => row.recipe.name), saved.map(recipe => recipe.name))
+  }
+})
+
+test('starting a new site next to an earlier spelling is remembered and keeps both folders', async () => {
+  const { claimSite } = await import('./playground-persistence.js')
+  const data = new Map([['sites', '["caf-7-1-8-3","cafe-7-1-8-3"]']])
+  const storage = { getItem: (key) => data.get(key), setItem: (key, value) => data.set(key, value) }
+  let questions = 0
+  const open = (form, answer) => claimSite({ name: 'Café'.normalize(form), wordpress: '7.1', php: '8.3' }, storage, 'sites', undefined, () => { questions++; return answer })
+  assert.equal(await open('NFC', true), 'caf-7-1-8-3')
+  const id = await open('NFD', false)
+  assert.ok(id.startsWith('cafe-7-1-8-3-'))
+  assert.equal(await open('NFD', false), id)
+  assert.equal(await open('NFC', false), 'caf-7-1-8-3')
+  assert.equal(questions, 2)
+  assert.equal(data.get('sites'), '["caf-7-1-8-3","cafe-7-1-8-3"]')
+})
+
 test('history says when an earlier site is waiting for an answer', () => {
   const recipe = { name: '東京', wordpress: '7.1', php: '8.3', storage: 'browser' }
   const id = persistedSiteId(recipe)

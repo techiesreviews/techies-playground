@@ -1,4 +1,4 @@
-import { fullRecipeName, normalizePluginId, validateRecipe } from './recipe.js'
+import { normalizePluginId, validateRecipe } from './recipe.js'
 
 export const SAVED_RECIPES_KEY = 'private-playground-launcher:saved-recipes'
 export const SAVED_RECIPES_READ_ERROR = 'Saved recipes could not be read. Stored data was kept.'
@@ -50,8 +50,8 @@ export function parseSavedRecipes(serialized) {
 
 export function planRecipeSave(records, recordId, candidate, approvedVersion, savedAt = new Date().toISOString()) {
   const recipe = validateRecipe(candidate)
-  const fullName = fullRecipeName(recipe.name)
-  const matches = records.filter(row => fullRecipeName(row.recipe.name) === fullName)
+  const fullName = recipe.name.trim().normalize('NFC')
+  const matches = records.filter(row => row.recipe.name.trim().normalize('NFC') === fullName)
   // Older launchers can leave two rows with the same name. Prefer the one opened.
   const destination = matches.find(row => row.id === recordId) ||
     (approvedVersion && matches.find(row => JSON.stringify(row) === approvedVersion)) ||

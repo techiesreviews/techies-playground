@@ -1,5 +1,3 @@
-import { fullRecipeName } from './recipe.js'
-
 export function shouldWarnBeforeUnload({ playgroundOpen, running, storage }) {
   return Boolean(playgroundOpen && running && storage === 'temporary')
 }
@@ -19,7 +17,7 @@ export function persistedSiteId(recipe) {
 }
 
 export function siteIdentity({ name, wordpress, php }) {
-  return JSON.stringify([fullRecipeName(name), wordpress, php])
+  return JSON.stringify([name, wordpress, php])
 }
 
 const siteListError = "Your saved sites list could not be read. You can still launch a temporary site. Clearing this site's browser data repairs the list, but also deletes your recipes, ZIPs and licenses."
@@ -56,8 +54,16 @@ function siteFor(recipe, ids, owners, openEarlier) {
     if (owner === identity) return id
   }
   const base = persistedSiteId(recipe)
-  if (!owners.has(base)) {
-    if (!ids.has(base) || /^[a-zA-Z0-9 -]+$/.test(recipe.name)) return base
+  const earlier = ids.has(base) && !owners.has(base)
+  if (!earlier) {
+    // Unicode can spell one name in two ways. Earlier versions could give each its own
+    // folder, so look for the other spelling only when no earlier folder is waiting.
+    for (const [id, owner] of owners) {
+      if (owner.normalize('NFC') === identity.normalize('NFC')) return id
+    }
+    if (!owners.has(base)) return base
+  } else {
+    if (/^[a-zA-Z0-9 -]+$/.test(recipe.name)) return base
     if (openEarlier === undefined) return null
     if (openEarlier) return base
   }
