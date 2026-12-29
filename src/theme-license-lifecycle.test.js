@@ -42,8 +42,8 @@ function mount(readMetadata, initial = rows, manager = false) {
   runInNewContext(manager ? compiledManager : compiled, context)
   const props = { plugin: { id: 'same', label: 'Package' }, kind: 'theme', keyRecords: initial, onCancel: () => { cancelled = true }, onSaved: () => {}, onSavedElsewhere: () => {} }
   function render() { cursor = 0; pending = []; const tree = context.Form(props)
-    for (const field of nodes(tree, 'input')) {
-      if (field.props.ref) field.props.ref.current = { focus() { focused = field.props.id } }
+    for (const field of [...nodes(tree, 'input'), ...nodes(tree, 'button')]) {
+      if (field.props.ref) field.props.ref.current = { focus() { focused = field.props.id || field.props.children } }
     }
     pending.forEach(fn => fn()); return tree }
   async function settle() { for (let i = 0; i < 6; i++) { render(); await Promise.resolve() } return render() }
@@ -248,6 +248,7 @@ test('Cancel and Escape close Add key while a reset waits for another tab', asyn
     const form = mount(undefined, [])
     form.reset('blocked')
     const tree = await form.settle()
+    assert.equal(form.focused(), 'Cancel', 'Escape only works while focus is inside')
     assert.equal(form.cancelled(), false)
     close(form, tree)
     assert.equal(form.cancelled(), true)
