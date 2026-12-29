@@ -96,14 +96,50 @@ export async function removeCachedWebsitePages(cacheStorage, keptPages) {
   return removed
 }
 
-export function withLauncherGuard(html) {
+// These functions also run inside the Playground host's frame. Only the host can
+// read its browser storage. Never send file contents or names back to the launcher.
+export async function inspectSavedSite(root, id) {
+  if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,95}$/.test(id)) throw new Error('Invalid site ID')
+  let folder = root
+  try {
+    for (const part of ['private-playground-launcher', 'sites', id, 'wp-content', 'mu-plugins']) {
+      folder = await folder.getDirectoryHandle(part)
+    }
+    const handle = await folder.getFileHandle('techies-preview.php')
+    const file = await handle.getFile()
+    const text = await file.slice(0, 16384).text()
+    return { scope: text.match(/#preview=","(launcher-[a-f0-9]{12})"\);<\/script>/)?.[1] }
+  } catch (error) {
+    if (error.name === 'NotFoundError') return {}
+    throw error
+  }
+}
+
+function answerSiteCheck(origins, inspect) {
+  window.stop()
+  window.addEventListener('message', async ({ origin, source, data }) => {
+    if (source !== window.parent || !origins.includes(origin) || data?.type !== 'inspect-site') return
+    try {
+      const result = await inspect(await navigator.storage.getDirectory(), data.id)
+      source.postMessage({ type: 'site-checked', result }, origin)
+    } catch {
+      source.postMessage({ type: 'site-checked', result: null }, origin)
+    }
+  })
+  window.parent.postMessage('site-check-ready', '*')
+}
+
+export function withLauncherGuard(html, launcherOrigins = []) {
   const head = html.match(/<head[^>]*>/i)
   if (!head) throw new Error('remote.html has no <head> for the launcher guard.')
   const kept = JSON.stringify([...LAUNCHER_PAGES].map((page) => `/${page}`))
-  // Both functions are self-contained, so their source runs as is. Stopping the load ends
+  // These functions are self-contained, so their source runs as is. Stopping the load ends
   // the parser before it reaches Playground's module scripts. A failed cache cleanup must
   // never stop Playground from starting.
-  const script = `<script>if (!(${isLauncherFrame})(window)) { window.stop(); document.documentElement.replaceChildren() }\n(${removeCachedWebsitePages})(self.caches, ${kept}).catch(() => {})</script>`
+  const origins = JSON.stringify(launcherOrigins.map(launcherOrigin))
+  const script = `<script>if (!(${isLauncherFrame})(window)) { window.stop(); document.documentElement.replaceChildren() }
+else if (window.location?.hash === '#saved-site') { (${answerSiteCheck})(${origins}, ${inspectSavedSite}) }
+;(${removeCachedWebsitePages})(self.caches, ${kept}).catch(() => {})</script>`
   const at = head.index + head[0].length
   return `${html.slice(0, at)}${script}${html.slice(at)}`
 }
@@ -259,7 +295,7 @@ export async function preparePlaygroundHost({
     const top = file.split('/')[0]
     if (file.includes('/') && /^wp-(\d+\.\d+|beta)$/.test(top)) wordpressDirectories.add(top)
     if (file === 'remote.html') {
-      await writeFile(to, withLauncherGuard(await readFile(from, 'utf8')))
+      await writeFile(to, withLauncherGuard(await readFile(from, 'utf8'), launcherOrigins))
       fileCount += 1
       continue
     }

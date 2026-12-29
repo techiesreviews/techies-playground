@@ -38,7 +38,7 @@ test('actual launch sends only identical-slug plugin credentials and keeps histo
     recipe, plugins: [packageEntry], themes: [packageEntry], licenseStorageRef: { current: { records: [{ pluginId: 'plugin:same' }, { pluginId: 'theme:same' }] } },
     readMarkerLine,
     keysBlockLaunch: () => false, validateRecipe, resolveCheckPlugins: (value) => value, externalSetupMessage: () => '',
-    launchIdRef: { current: 0 }, launchAbortRef: { current: null }, AbortController,
+    siteRef: { current: null }, launchIdRef: { current: 0 }, launchAbortRef: { current: null }, AbortController,
     setError: (message) => { error = message },
     launchedRecipeRef: { current: null }, packagesWithSavedKeys, isVaultSessionUnlocked: () => true,
     persistedSiteId: () => 'synthetic', createLauncherScope: () => 'synthetic', readPersistedSites: () => new Set(),

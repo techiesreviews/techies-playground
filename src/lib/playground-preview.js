@@ -83,3 +83,19 @@ add_action('admin_head', 'techies_playground_preview_links');
 add_action('wp_head', 'techies_playground_preview_links');
 `
 }
+
+// Older launchers already answered pings on the channel named in their preview plugin.
+export function previewSessionAlive(scope, timeoutMs = 500) {
+  const channel = new BroadcastChannel(`techies-preview:${scope}`)
+  let timer
+  return new Promise(resolve => {
+    channel.onmessage = ({ data }) => {
+      if (data?.type === 'alive') resolve(true)
+    }
+    timer = setTimeout(() => resolve(false), timeoutMs)
+    channel.postMessage({ type: 'ping' })
+  }).finally(() => {
+    clearTimeout(timer)
+    channel.close()
+  })
+}

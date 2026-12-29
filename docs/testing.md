@@ -291,3 +291,5 @@ Run `node scripts/state-browser-check.mjs --list` for check names. Use `--prepar
 The five checks cover switching sites during an upload, distinct saved sites, opening or keeping an earlier site, saving and importing recipes, and a reset blocked by another tab. The recipe check also saves 東京 and 大阪 and checks both after reload. `scripts/state-browser-check.test.mjs` checks that the runtime cache retries failed downloads.
 
 The script uses local ports 4173 and 8787. It reads runtime assets from the preview host and serves them locally. It keeps WordPress files, test licenses and recipes in disposable browser contexts. Only the test build in `.scratch/state-launcher` exposes the client and vault to the checks. See the [preparation record](changes/2026-12-29-state-browser-checks.md).
+
+The [handover record](changes/2026-12-29-saved-site-handover.md) covers the released launcher and the current build on one origin. The `sharedSite` check also saves desktop and 390 px screenshots under `.scratch/shots`.
