@@ -539,7 +539,7 @@ async function missingFiles(page) {
   assert.deepEqual(await stored(page, sites), [id])
   const original = await stored(page, SPINUP_HISTORY_KEY)
   const start = page.locator('form button[type=submit]').filter({ hasText: 'Launch' })
-  const prompt = page.getByText('The saved files of "Site A" are gone. Start a new site from this recipe?', { exact: true })
+  const prompt = page.getByText('The saved files of "\u2068Site A\u2069" are gone. Start a new site from this recipe?', { exact: true })
   await start.click()
   await prompt.waitFor()
   await shots(page, 'missing-files')

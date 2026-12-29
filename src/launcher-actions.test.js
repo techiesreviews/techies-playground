@@ -1496,16 +1496,16 @@ test('cancel during a save reconnects the original site before it can be edited 
   assert.deepEqual(events, ['saved', 'sites/one', 'saved', 'released'])
 })
 
-async function savedLaunch({ inspect, alive, start, choose } = {}) {
+async function savedLaunch({ inspect, alive, start, choose, name = 'Shop' } = {}) {
   const persistence = await import('./lib/playground-persistence.js')
   const { readMarkerLine } = await import('./lib/output-marker.js')
-  const recipe = recipes.validateRecipe({ name: 'Shop', storage: 'browser', wordpress: '7.2', networking: false })
+  const recipe = recipes.validateRecipe({ name, storage: 'browser', wordpress: '7.2', networking: false })
   const localStorage = storage()
   localStorage.setItem('sites', JSON.stringify([persistence.persistedSiteId(recipe)]))
   const state = { starts: 0, mounts: 0, remembered: 0, releases: 0 }
   const runtime = {
     ...recipes, ...persistence, readMarkerLine, localStorage, PERSISTED_SITES_KEY: 'sites',
-    window: { requestAnimationFrame() {} }, navigator: { locks: { request: (key, run) => run() } },
+    window: { requestAnimationFrame() {}, confirm: () => true }, navigator: { locks: { request: (key, run) => run() } },
     licenseStorageRef: { current: { records: [] } }, keysBlockLaunch: () => false, packagesWithSavedKeys: () => new Set(),
     resolveCheckPlugins: value => value, checksInSetup: () => [], plugins: [], themes: [],
     siteRef: { current: null }, requestSiteLock: async () => ({ release() { state.releases++ } }),
@@ -1594,4 +1594,15 @@ test('the first choice for missing files keeps the site and history untouched', 
   assert.ok(prompt.focusCancel)
   assert.equal(state.starts, 0)
   assert.equal(state.releases, 1)
+})
+
+
+test('the missing files question isolates a right-to-left recipe name', async () => {
+  let prompt
+  await savedLaunch({
+    name: 'موقع 12',
+    inspect: () => ({ missing: true }),
+    choose(dialog) { prompt = dialog; dialog.onCancel() },
+  })
+  assert.ok(prompt.message.includes('"\u2068موقع 12\u2069"'))
 })

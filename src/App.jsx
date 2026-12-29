@@ -2630,7 +2630,7 @@ export default function App() {
           await new Promise(resolve => {
             signal.addEventListener('abort', resolve, { once: true })
             setSiteDialog({
-              message: `The saved files of "${runtimeRecipe.name}" are gone. Start a new site from this recipe?`,
+              message: `The saved files of "\u2068${runtimeRecipe.name}\u2069" are gone. Start a new site from this recipe?`,
               action: 'Start a new site', cancelLabel: 'Not now', focusCancel: true, onCancel: closePlayground,
               onAction: () => { signal.removeEventListener('abort', resolve); setSiteDialog(null); resolve() },
             })
