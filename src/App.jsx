@@ -2354,7 +2354,11 @@ export default function App() {
   }
 
   function siteNotice(message) {
-    setSiteDialog({ message, action: 'OK', onAction: () => setSiteDialog(null) })
+    function dismiss() {
+      setSiteDialog(null)
+      window.requestAnimationFrame(() => launchButtonRef.current?.focus())
+    }
+    setSiteDialog({ message, action: 'OK', onAction: dismiss, onEscape: dismiss })
   }
 
   async function openSavedSite(siteId, signal) {
