@@ -1434,7 +1434,8 @@ export default function App() {
   const importDroppedPackagesRef = useRef(null)
   importDroppedPackagesRef.current = () => {
     const client = status.step === 4 ? clientRef.current : null
-    return (files, isCurrent) => importDroppedPackages(files, isCurrent, client)
+    const launch = launchAbortRef.current
+    return (files, isCurrent) => importDroppedPackages(files, isCurrent, client, launch)
   }
   const draftIdRef = useRef(0)
   const uploadQueueRef = useRef(null)
@@ -1842,7 +1843,7 @@ export default function App() {
     }
   }
 
-  async function importDroppedPackages(files, isCurrent, uploadClient) {
+  async function importDroppedPackages(files, isCurrent, uploadClient, launch = launchAbortRef.current) {
     const failures = []
     let pluginCount = 0
     let themeCount = 0
@@ -1891,28 +1892,29 @@ export default function App() {
       failures.push(caught.message)
     }
     const summary = `Uploaded ${pluginCount} plugin${pluginCount === 1 ? '' : 's'} and ${themeCount} theme${themeCount === 1 ? '' : 's'} to this browser.`
-    function reportLocalSave() {
+    function reportLocalSave(updateControl = true) {
+      if (launch !== launchAbortRef.current) return
       const saved = pluginCount + themeCount > 0
       const report = text => [saved && text, ...failures].filter(Boolean).join(' ')
       setUploadMessage(report('ZIPs saved in this browser only. The site or recipe changed.'))
-      setLiveUpload({ state: saved ? 'local' : 'failed', message: report('Not added here. The site or recipe changed.') })
+      if (updateControl && !launch?.signal.aborted) setLiveUpload({ state: saved ? 'local' : 'failed', message: report('Not added here. The site or recipe changed.') })
     }
     if (!isCurrent()) return reportLocalSave()
     if (!inOpenSite) setError(failures.join(' '))
     if (!inOpenSite) setUploadMessage(`${summary}${failures.length ? ` ${failures.join(' ')}` : ''}`)
     try {
       // Local writes stay in order. Only the wait for WordPress ends with the launch.
-      const signal = uploadClient && launchAbortRef.current.signal
+      const signal = uploadClient && launch.signal
       const installing = installLiveUploads(uploadedPlugins, uploadClient, isCurrent)
       const { failures: installFailures, problems } = await (signal ? untilAborted(installing, signal) : installing)
-      if (!isCurrent()) return
+      if (!isCurrent()) return reportLocalSave(false)
       if (inOpenSite) {
         failures.push(...installFailures)
         const messages = [...failures, ...problems]
         setLiveUpload({ state: liveUploadOutcome({ failures, problems, hasClient: Boolean(uploadClient), pluginCount }), message: messages.length ? messages.join(' ') : `${summary}${!uploadClient ? ' Packages pending until next launch.' : themeCount ? ' Theme pending until next launch.' : ''}` })
       }
     } catch (caught) {
-      if (!isCurrent()) return
+      if (!isCurrent()) return reportLocalSave(false)
       throw caught
     }
   }

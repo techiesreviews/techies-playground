@@ -214,7 +214,7 @@ test('switching during the first ZIP refreshes both saved plugins without changi
   const saved = []
   let rows, message, upload, selections = 0
   const run = appFunction('importDroppedPackages', {
-    showPlayground: true, setError() {}, detectPackageType: async () => 'plugin',
+    showPlayground: true, launchAbortRef: { current: new AbortController() }, setError() {}, detectPackageType: async () => 'plugin',
     normalizePluginId: name => name.split('.')[0], getPlugin: async () => null,
     pluginLabelFromFilename: name => name, extractVersionHint: () => '',
     savePlugin: async row => saved.push(row.id), listPlugins: async () => [...saved],
@@ -267,9 +267,35 @@ test('closing a launch releases the ZIP queue after local storage and ignores th
   assert.deepEqual(saved, ['first.zip', 'second.zip'])
   await next
   assert.equal(messages.at(-1), 'complete')
+  assert.deepEqual(messages, ['uploading', 'uploading', 'complete'])
   const before = [...messages]
   pending.reject(new Error('Closed frame'))
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(messages, before)
   assert.deepEqual(errors, [])
 })
+
+
+for (const outcome of ['abort', 'completion']) {
+  test(`close during ZIP installation reports local storage on setup after ${outcome}`, async () => {
+    const launchAbortRef = { current: new AbortController() }
+    let current = true
+    const setup = [], live = []
+    const upload = appFunction('importDroppedPackages', {
+      launchAbortRef, untilAborted, showPlayground: true, recipeEditRef: { current: 0 },
+      setLiveUpload: value => live.push(value.state), setUploadMessage: value => setup.push(value),
+      detectPackageType: async () => 'plugin', normalizePluginId: name => name, getPlugin: async () => null,
+      savePlugin() {}, pluginLabelFromFilename: name => name, extractVersionHint: () => '',
+      setActiveSavedId() {}, setActiveSpinupId() {}, setPluginRecency() {}, setRecipe() {}, setError() {},
+      listPlugins: async () => [], listThemes: async () => [], setPlugins() {}, setThemes() {},
+      installLiveUploads: async () => {
+        current = false
+        if (outcome === 'abort') launchAbortRef.current.abort()
+        return { failures: [], problems: [] }
+      },
+    })
+    await upload([{ name: 'first.zip' }], () => current, {})
+    assert.deepEqual(setup, ['ZIPs saved in this browser only. The site or recipe changed.'])
+    assert.deepEqual(live, ['uploading'])
+  })
+}
