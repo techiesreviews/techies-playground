@@ -1640,3 +1640,15 @@ test('a live older Playground tab stops startup and releases the site lock', asy
   assert.equal(state.error, 'Close the older Playground tab that has this site open, then try again.')
   assert.equal(state.releases, 1)
 })
+
+test('a failed attempt to reclaim the lock after saving still offers a way to close', async () => {
+  const site = savingSite({ save: async () => {} }, {
+    transfer: async () => { throw new Error('Storage unavailable') },
+  })
+  await site.close(true)
+  const dialog = site.dialogs.at(-1)
+  assert.match(dialog.message, /could not reconnect/)
+  assert.equal(dialog.action, 'Close')
+  await dialog.onAction()
+  assert.equal(site.shown(), false)
+})

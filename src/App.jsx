@@ -2470,21 +2470,23 @@ export default function App() {
       }
       if (handOver === true && !site.discard) {
         setSiteDialog({ message: 'Saving changes…', busy: true })
-        const reclaimed = await site.transfer()
-        if (reclaimed !== 'busy') {
-          Object.assign(site, reclaimed)
-          try {
+        try {
+          const reclaimed = await site.transfer()
+          if (reclaimed !== 'busy') {
+            Object.assign(site, reclaimed)
             await site.client.mountOpfs({ ...site.mountDescriptor, initialSyncDirection: 'opfs-to-memfs' })
             resumeSite()
             setSiteDialog(null)
-          } catch {
-            site.closing = false
-            site.discard = true
-            setSiteDialog({
-              message: 'Your changes were saved, but the site could not reconnect to its files. Close it and launch again.',
-              action: 'Close', onAction: closePlayground,
-            })
+            return true
           }
+        } catch {
+          site.ready = false
+          site.closing = false
+          site.discard = true
+          setSiteDialog({
+            message: 'Your changes were saved, but the site could not reconnect to its files. Close it and launch again.',
+            action: 'Close', onAction: closePlayground,
+          })
           return true
         }
       }
