@@ -189,6 +189,8 @@ async function closeUpload(page) {
 }
 
 async function closeExport(page) {
+  const names = []
+  page.on('download', download => names.push(download.suggestedFilename()))
   await nextSite(page, 'export')
   assert.ok(await snapshot(page).isEnabled(), 'Export was disabled on Site B')
   const [download] = await Promise.all([page.waitForEvent('download'), snapshot(page).click()])
@@ -198,7 +200,8 @@ async function closeExport(page) {
   const { value } = await stream[Symbol.asyncIterator]().next()
   assert.equal(value.subarray(0, 4).toString('hex'), '504b0304')
   stream.destroy()
-  return 'Site B downloaded a ZIP snapshot.'
+  assert.deepEqual(names, ['site-b-wp-content.zip'])
+  return 'Only Site B downloaded a ZIP snapshot.'
 }
 
 async function writeMarker(page) {

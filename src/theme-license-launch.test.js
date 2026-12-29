@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { untilAborted } from './lib/playground-host.js'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
@@ -95,6 +96,7 @@ test('actual launch sends only identical-slug plugin credentials and keeps histo
   const exportStart = source.indexOf('  async function exportSiteSnapshot(')
   const exportEnd = source.indexOf('\n  return (', exportStart)
   const snapshot = runInNewContext(`(${source.slice(exportStart, exportEnd)})`, {
+    launchAbortRef: context.launchAbortRef, untilAborted,
     clientRef: { current: runtime }, setSnapshotExporting: noop, setBarMessage: value => { snapshotError = value },
     zipWpContent,
     Blob, URL: { createObjectURL: blob => { downloadedBlob = blob; return 'blob:synthetic' }, revokeObjectURL: noop },

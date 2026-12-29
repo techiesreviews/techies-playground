@@ -157,6 +157,7 @@ const CHANGELOG_ENTRIES = [
     changes: [
       'Close all older Playground tabs before you use the new version.',
       'You can add ZIPs to a new site even if you closed the last site during installation.',
+      'Closing a site cancels its snapshot download. Export is ready again on the next site.',
       'If the saved files are gone, you can start again from the recipe in Past spin-ups.',
       'Playground waits for the first tab to save your changes. If saving fails, the site stays open there.',
     ],
@@ -2391,6 +2392,7 @@ export default function App() {
     if (site) site.closing = true
     const client = clientRef.current
     clientRef.current = null
+    setSnapshotExporting(false)
     setLiveUpload({ state: 'idle', message: '' })
     launchIdRef.current += 1
     unlockResolveRef.current?.('closed')
@@ -2768,11 +2770,14 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
   launchRef.current = launch
 
   async function exportSiteSnapshot() {
-    if (!clientRef.current) return
+    const client = clientRef.current
+    if (!client) return
+    const signal = launchAbortRef.current.signal
     setSnapshotExporting(true)
     setBarMessage('Preparing a browser-local site snapshot.')
     try {
-      const archive = await zipWpContent(clientRef.current)
+      const archive = await untilAborted(zipWpContent(client), signal)
+      if (signal.aborted) return
       const blob = new Blob([archive], { type: 'application/zip' })
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
@@ -2782,9 +2787,9 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
       URL.revokeObjectURL(url)
       setBarMessage('The wp-content snapshot was downloaded.')
     } catch (caught) {
-      setBarMessage(caught instanceof Error ? caught.message : 'The site snapshot could not be exported.')
+      if (!signal.aborted) setBarMessage(caught instanceof Error ? caught.message : 'The site snapshot could not be exported.')
     } finally {
-      setSnapshotExporting(false)
+      if (!signal.aborted) setSnapshotExporting(false)
     }
   }
 

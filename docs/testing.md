@@ -293,3 +293,21 @@ The five checks cover switching sites during an upload, distinct saved sites, op
 The script uses local ports 4173 and 8787. It reads runtime assets from the preview host and serves them locally. It keeps WordPress files, test licenses and recipes in disposable browser contexts. Only the test build in `.scratch/state-launcher` exposes the client and vault to the checks. See the [preparation record](changes/2026-12-29-state-browser-checks.md).
 
 The [handover record](changes/2026-12-29-saved-site-handover.md) covers the released launcher and the current build on one origin. The `sharedSite` check also saves desktop and 390 px screenshots under `.scratch/shots`.
+
+### Chromium results on 29 December 2026
+
+All nine checks passed together on the local launcher and a separate local Playground host. The site checks used WordPress 7.2, PHP 8.3, browser storage and networking off. The host served the preview runtime with this branch's launcher guard. The checks used synthetic data and blocked external browser requests.
+
+| Check | Observed result |
+| --- | --- |
+| `switchZips` | Site B neither selected nor installed the two ZIPs from Site A. |
+| `distinctSites` | 東京 and 京都 had separate folders and history rows. Only the first had the marker. |
+| `earlierSite` | Open restored the marker. Cancel kept both folders. |
+| `replaceRecipe` | Cancel preserved the saved recipe and drafts. Confirming the import replaced one recipe. |
+| `vaultReset` | Reset waited for the other tab and succeeded once. |
+| `closeUpload` | The interrupted ZIP stayed in the library. Site B installed a new ZIP on the same page. |
+| `closeExport` | Only Site B downloaded a snapshot. Its ZIP signature and filename matched. |
+| `sharedSite` | Cancel, silence and a failed save kept the first site open. Retry restored the last edit. An abrupt tab close freed the lock. |
+| `missingFiles` | No kept history untouched. Yes restored the same ID and history row. A plugin failure offered no replacement. |
+
+The browser check simulates silence by dropping the request and a storage failure by rejecting the final save call. It closes the holding tab without running unload handlers. It does not simulate a full disk or a machine crash. For the mixed-version check and limits, see the [change record](changes/2026-12-29-saved-site-handover.md).
