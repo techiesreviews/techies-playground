@@ -79,6 +79,10 @@ All `*.test.js` and `*.test.mjs` files are direct Node tests for their sibling m
 
 `App` owns the active recipe and orchestration state. Derived views use `useMemo`; persistent data uses narrow library functions. There is no state context or reducer. `recipe-library.js` gives each observed row an in-memory identity that follows its resulting ID across renames. Save, Remove, Select, Edit and Start for that identity queue behind its pending operations; unrelated recipes remain usable. The library rereads storage inside each write, under a Web Lock where available. A changed record at the same ID invalidates the old identity instead of allowing an older action to overwrite or remove the replacement. Failed writes leave the identity unchanged and the queue can be retried.
 
+The library chooses a row by full name inside the lock. A different name can use a numbered suffix. The launcher selects the ID returned by the save. A matching name that would replace another row requires confirmation outside the lock and a fresh version check inside it.
+
+The upload queue tracks the draft number separately from the edit session. Saving can end an edit without changing which draft receives queued ZIPs.
+
 A draft revision and an edit session remain separate. An accepted import clears the previous selection/edit identity and starts its own session. A save completion from another session cannot change the current edit; a newer field revision retains its draft and follows the saved identity. Only the unchanged initiating revision completes selection and leaves editing. Select/Edit/Start resolve the latest record after pending operations and capture both the draft revision and launch counter; a newer edit or launch cancels their deferred application. Start checks the launch counter again before starting the runtime. Export snapshots the current draft immediately; it never dereferences a saved ID. Copying uses Select, a changed name and Save; there is no Duplicate or Clear library control.
 
 The actual storage listener queues a fresh read after operations already in flight and writes nothing back. External clearing immediately invalidates old identities, including an unsaved first save waiting for a lock. A removed target cannot be recreated by an already queued save. Reconciliation clears missing selection/edit IDs while leaving draft fields intact. History IDs belong to `spinup-history.js`, so choosing/removing a history entry does not mutate the saved-recipe library.
@@ -144,6 +148,8 @@ New tabs open the launcher origin with `#preview=<encoded scoped URL>`. Preview 
 The original launcher must remain open. Native context-menu navigation and plugins that open an empty window then assign its location are not covered by the click/direct-window interception. See [the investigation and browser evidence](changes/2026-09-09-preview-tabs.md).
 
 ## Persistence lifecycle
+
+The launcher asks about an ambiguous earlier folder before requesting the saved-site lock. Under the lock it checks the latest site IDs and owners before recording the owner. An unreadable list stops a browser-saved launch. Temporary launches skip those lists.
 
 For a new browser-saved site, the Blueprint performs WordPress installation and one-time setup. After readiness, `mountOpfs` synchronizes `/wordpress` from memory into `private-playground-launcher/sites/<site-id>` and the site ID is remembered.
 
