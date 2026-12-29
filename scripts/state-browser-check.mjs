@@ -634,7 +634,7 @@ async function run(browser, name) {
     console.error('FAIL', name, error.message + '\n' + steps)
     for (const page of context.pages()) {
       if (page.isClosed()) continue
-      const messages = await page.locator('[role=alert], [aria-live=polite]').allTextContents()
+      const messages = await page.locator('[role=alert], [aria-live=polite], dialog[open]').allTextContents()
       console.error(messages.filter(Boolean).join(' ').slice(0, 500))
     }
   } finally {

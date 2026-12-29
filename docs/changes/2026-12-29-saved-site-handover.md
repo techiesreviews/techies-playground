@@ -65,11 +65,13 @@ Closing waits for the last save. WordPress may never answer, so after 15 seconds
 
 ## Review changes
 
-The original ten-second deadline also ran during a save. The requesting tab now stops that timer on the first reply. After detaching, the first tab releases the lock and asks for it back without joining the queue. If the waiting tab has gone away, the first tab can reconnect its saved files. See `402d25d` and `1b04e47`.
+The original ten-second deadline also ran during a save. The requesting tab now stops that timer on the first reply. The first recovery attempt in `1b04e47` asked for the lock back without queuing. Chromium exposed a race when the waiting tab closed during the save. A closing tab can briefly hold the lock. The first tab now queues behind the requester before releasing the lock. A confirmed grant ends the wait. If the lock comes back, the first tab reconnects its files.
 
 In Chromium, cancelling during the held save restored editing in the first tab. Both edits survived transfer and reopening. The same run reproduced the missing Close button after two Escape presses. The revised dialog blocks that dismissal and reopens after a native close. A failed save during startup now keeps the launch error beside **Close without saving**.
 
-The focused launcher tests passed 75 of 75. They cover keyboard focus, both startup failures, the older tab check and files returning during a rebuild. The lock tests passed 6 of 6, the host tests 17 of 17 and the upload tests 12 of 12. The revised browser checks, full test run and build still need a final run.
+The focused launcher tests passed 75 of 75. They cover keyboard focus, both startup failures, the older tab check and files returning during a rebuild. The host tests passed 17 of 17 and the upload tests 12 of 12. On `60661e9`, Agent Kit passed 223 affected tests and the build. All 567 tests passed in `npm test`. Seven of nine browser checks passed. The two failures exposed the closing tab race and a simulated startup error that a render cleared.
+
+After the fixes, all eight lock tests passed and the focused Chromium run passed both `sharedSite` and `missingFiles`. Closing the requester left the first site editable. The waiting tab stayed through a save lasting over 15 seconds. Two Escape presses left **Close without saving** available. The startup error appeared and the stored marker survived. Screenshots of ten dialogs at 1280 and 390 px showed all messages and buttons without clipping.
 
 ## Disposition and rationale
 
