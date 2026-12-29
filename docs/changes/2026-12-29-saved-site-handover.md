@@ -5,15 +5,30 @@
 - Status: complete
 - Disposition: kept
 - Related version: 0.16.4
+- Related commit: `6a8c755`
 - Related checks: [Saved sites and recipes](2026-12-29-state-browser-checks.md)
 
-## Goal and decision
+## Context
 
-Two tabs could edit separate copies of the same saved WordPress site. Only one copy survived. A lock on the index protects the list of sites for a moment. Each site now has its own Web Lock for as long as it can write. Forcing a takeover would risk losing a change, so the second tab asks first.
+Two tabs could edit separate copies of the same saved WordPress site. Only one copy survived. A lock on the index protects the list of sites for a moment. It cannot protect a running site.
+
+## Hypothesis and success criteria
+
+One tab should edit a saved site at a time. Moving the site should preserve the last edit. Cancelling during a save should leave the original tab editable.
+
+## Options considered
+
+- Keeping only the short lock allows both tabs to write the same files.
+- Forcing the first tab to release its lock can interrupt a save.
+- Asking the first tab to save and release its lock lets the browser choose the next writer.
+
+## Implementation or prototype
+
+Each site has its own Web Lock for as long as it can write. The second tab asks first.
 
 The first tab waits for a final PHP request and for Playground's `unmountOpfs` to finish writing to browser storage. A failed save keeps the site open in that tab. Temporary sites need no lock. See the [states](../state-machines.md#opening-a-saved-site-in-two-tabs), [storage contract](../data-contracts.md#opfs-wordpress-data) and [launch sequence](../architecture.md#persistence-lifecycle).
 
-## Tests and result
+## Tests and evidence
 
 - Agent Kit reported five failing lock and preview tests and one failing host test before implementation. All 233 affected tests passed afterward.
 - Chromium ran `sharedSite` with WordPress 7.2, PHP 8.3, browser storage and networking off. Cancel left the first site running. A silent channel timed out after ten seconds. An injected error on the final save kept the first site open. Retry restored its last edit in the second tab. Closing that tab without a goodbye freed the lock and the next launch read the same edit.
@@ -42,8 +57,29 @@ Both late-reply tests in `src/launcher-actions.test.js` first found Export still
 
 Closing waits for the last save. WordPress may never answer, so after 15 seconds the dialog offers Close without saving. It keeps waiting until someone chooses, because a slow save of a large site can still finish. The same choice appears after a failed save, next to Keep open. The two tests in `src/launcher-actions.test.js` failed first.
 
-## Final checks
+## Result before review
 
 - All [nine Chromium checks](../testing.md#chromium-results-on-29-december-2026) passed in one run. Screenshots at 1280 and 390 px showed the messages and buttons without clipping.
 - `npm test` passed all 523 tests with none skipped. Agent Kit's build ran `npm run build` successfully. Vite warned about browser compatibility for Node modules and a JavaScript bundle over 500 kB. Version 0.16.4 matched the changelog and both package files.
 - `kit ux` could not run because this project has no feature list. The browser checks covered Chromium only. No deployment ran.
+
+## Review changes
+
+The original ten-second deadline also ran during a save. The requesting tab now stops that timer on the first reply. After detaching, the first tab releases the lock and asks for it back without joining the queue. If the waiting tab has gone away, the first tab can reconnect its saved files. See `402d25d` and `1b04e47`.
+
+In Chromium, cancelling during the held save restored editing in the first tab. Both edits survived transfer and reopening. The same run reproduced the missing Close button after two Escape presses. The revised dialog blocks that dismissal and reopens after a native close. A failed save during startup now keeps the launch error beside **Close without saving**.
+
+The focused launcher tests passed 75 of 75. They cover keyboard focus, both startup failures, the older tab check and files returning during a rebuild. The lock tests passed 6 of 6, the host tests 17 of 17 and the upload tests 12 of 12. The revised browser checks, full test run and build still need a final run.
+
+## Disposition and rationale
+
+Kept the browser lock and the final save. A reply can stop the deadline, but only a lock grant can allow another writer.
+
+## Documentation impact
+
+Updated the [launch steps](../rebuild-spec.md), [states](../state-machines.md), [persistence lifecycle](../architecture.md#persistence-lifecycle), [browser checks](../testing.md#saved-sites-and-recipes-in-chromium) and the unreleased 0.16.4 changelog. The [storage contract](../data-contracts.md#opfs-wordpress-data) still uses the same keys and directories.
+
+## Follow-ups and open questions
+
+- An older, frozen tab may miss the preview ping. A tab still starting may have no preview plugin yet. Close older tabs before switching versions.
+- The browser checks cover Chromium only. Other browsers still need verification.
