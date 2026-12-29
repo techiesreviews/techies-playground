@@ -20,19 +20,32 @@ export function siteIdentity({ name, wordpress, php }) {
   return JSON.stringify([name, wordpress, php])
 }
 
-export function readSiteOwners(storage, key) {
-  const entries = JSON.parse(storage.getItem(key + ':owners') ?? '[]')
-  if (!Array.isArray(entries) || entries.some((pair) => !Array.isArray(pair) || pair.length !== 2 ||
-      pair.some((value) => typeof value !== 'string') || !/^[a-z0-9][a-z0-9-]{0,95}$/.test(pair[0]))) {
-    throw new Error('Saved site owners could not be read.')
+const siteListError = "Your saved sites list could not be read. Launch a temporary site, or clear this site's data in your browser."
+const validSiteId = id => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,95}$/.test(id)
+
+function readSiteList(storage, key, valid) {
+  try {
+    const list = JSON.parse(storage.getItem(key) ?? '[]')
+    if (Array.isArray(list) && list.every(valid)) return list
+  } catch (cause) {
+    throw new Error(siteListError, { cause })
   }
-  return new Map(entries)
+  throw new Error(siteListError)
+}
+
+export function readSiteOwners(storage, key) {
+  const entries = readSiteList(storage, key + ':owners', pair => {
+    if (!Array.isArray(pair) || pair.length !== 2 || !validSiteId(pair[0]) || typeof pair[1] !== 'string') return false
+    const owner = JSON.parse(pair[1])
+    return Array.isArray(owner) && owner.length === 3 && owner.every(value => typeof value === 'string')
+  })
+  const owners = new Map(entries)
+  if (owners.size !== entries.length) throw new Error(siteListError)
+  return owners
 }
 
 export function readSiteIds(storage, key) {
-  const ids = JSON.parse(storage.getItem(key) ?? '[]')
-  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) throw new Error('Saved sites could not be read.')
-  return new Set(ids)
+  return new Set(readSiteList(storage, key, validSiteId))
 }
 
 function siteFor(recipe, ids, owners, confirm) {
