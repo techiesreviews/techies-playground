@@ -39,6 +39,12 @@ file wins.
   deploy the launcher to <https://play.techies.tools> (all through `deploy-site.yml`), but only in `techiesreviews/techies-playground`, when the push
   comes from the `techiesreviews` account and the repository variable `CLOUDFLARE_DEPLOY_ENABLED` is
   `true`; otherwise the job is skipped, and a skipped run is not a green one.
+- The launcher goes out in two steps (`scripts/launcher-release.mjs`): first the page that is live
+  now with the named files of both versions, then, after five clean minutes, the new page. The live
+  launcher is rebuilt from its own commit (`/release.json` names it) and must match the live files.
+  A failure after the new page went out puts the old page back by itself; the job then stays red.
+  Before a release, note the live Worker version of `playground` and `playground-wp`: these are the
+  way back by hand.
 - `.github/workflows/deploy-preview.yml` does the same for every push to `dev`:
   <https://preview-wp.techies.tools> and <https://preview-play.techies.tools>. No workflow is
   triggered by pull requests, so `kit pr` has no checks to wait for: a change's first CI result is

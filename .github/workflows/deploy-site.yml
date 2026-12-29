@@ -229,6 +229,7 @@ jobs:
           test ! -e playground-host/dist/index.html || { echo "The Playground host folder still has the public website (index.html)." >&2; exit 1; }
           pages="$(cd playground-host/dist && find . -regextype posix-extended -type f \( -iname '*.html' -o -iname '*.htm' \) -not -regex '\./wp-([0-9]+\.[0-9]+|beta|nightly|trunk)/.*' | sort | tr '\n' ' ')"
           test "$pages" = "./remote.html ./wordpress-bridge.html ./wordpress-popup.html " || { echo "Unexpected pages in the Playground host folder: $pages" >&2; exit 1; }
+          grep -qF '#saved-site' playground-host/dist/remote.html || { echo "remote.html cannot check saved sites." >&2; exit 1; }
 
       - name: Deploy the Playground host
         uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
@@ -254,11 +255,87 @@ jobs:
             curl -fsS -o /dev/null -w '%{http_code} %{size_download} bytes\n' "$PLAYGROUND_ORIGIN$split_file"
           fi
 
-  launcher:
-    name: Deploy launcher
-    needs: [settings, test, security, playground-host]
+      # The host may still answer with its previous version. The launcher waits for this one.
+      - name: Check the host pages are from this build
+        env:
+          PLAYGROUND_ORIGIN: ${{ needs.settings.outputs.playground_origin }}
+        run: >-
+          node scripts/launcher-release.mjs check --url "$PLAYGROUND_ORIGIN" --dir playground-host/dist
+          --only remote.html,wordpress-bridge.html,wordpress-popup.html,client/index.js --steady 60 --limit 600
+
+  # Builds the new launcher and rebuilds the live one from its own commit, without secrets.
+  # Nothing downloaded from the live site is deployed: see scripts/launcher-release.mjs.
+  launcher-build:
+    name: Build launcher
+    needs: [settings, test, security]
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      VITE_PLAYGROUND_ORIGIN: ${{ needs.settings.outputs.playground_origin }}
+      LAUNCHER_URL: ${{ needs.settings.outputs.launcher_url }}
+    steps:
+      - name: Check out the commit with its history
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+
+      - name: Build the new launcher
+        run: |
+          npm ci
+          npm run build
+
+      - name: Find the live launcher's commit
+        id: live
+        env:
+          PREVIOUS_PUSH: ${{ github.event.before }}
+        run: node scripts/launcher-release.mjs live --url "$LAUNCHER_URL" --fallback="$PREVIOUS_PUSH" >> "$GITHUB_OUTPUT"
+
+      # Outside this checkout, because Tailwind reads every file in the project folder.
+      - name: Rebuild the live launcher from its commit
+        env:
+          LIVE_COMMIT: ${{ steps.live.outputs.commit }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/live-launcher" "$LIVE_COMMIT"
+          cd "$RUNNER_TEMP/live-launcher"
+          npm ci
+          npm run build
+
+      - name: Check the rebuilt launcher is the live one
+        run: node scripts/launcher-release.mjs check --url "$LAUNCHER_URL" --dir "$RUNNER_TEMP/live-launcher/dist" --limit 120
+
+      - name: Put the named files of both launchers together
+        env:
+          LIVE_COMMIT: ${{ steps.live.outputs.commit }}
+        run: >-
+          node scripts/launcher-release.mjs assemble --old "$RUNNER_TEMP/live-launcher/dist" --new dist
+          --old-commit "$LIVE_COMMIT" --new-commit "$GITHUB_SHA" --out launcher-release
+
+      - name: Upload both release steps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launcher-release
+          path: launcher-release
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+
+  # First the live page with the named files of both versions, then the new page. A failure
+  # before the last deploy leaves the old page; one after it puts the old page back.
+  launcher:
+    name: Deploy launcher
+    needs: [settings, test, security, playground-host, launcher-build]
+    runs-on: ubuntu-latest
+    # Longer than every deploy and check below together: a job that runs out of time skips
+    # the steps that put the old page back.
+    timeout-minutes: 60
+    env:
+      LAUNCHER_URL: ${{ needs.settings.outputs.launcher_url }}
     steps:
       - name: Check out the commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -272,21 +349,62 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
-      - name: Build launcher assets
-        env:
-          VITE_PLAYGROUND_ORIGIN: ${{ needs.settings.outputs.playground_origin }}
-        run: npm run build
+      - name: Download both release steps
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: launcher-release
+          path: launcher-release
 
-      - name: Deploy the launcher
+      - name: Check the live page is still the one this release starts from
+        run: |
+          node scripts/launcher-release.mjs check --url "$LAUNCHER_URL" --dir launcher-release/bridge --only index.html --limit 120
+          node scripts/launcher-release.mjs use --from launcher-release/bridge --to dist
+
+      - name: Deploy the live page with both sets of files
         uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        timeout-minutes: 5
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy ${{ needs.settings.outputs.wrangler_env }}
 
+      - name: Check every file for five minutes
+        run: |
+          node scripts/launcher-release.mjs check --url "$LAUNCHER_URL" --dir launcher-release/bridge --steady 300 --limit 900
+          node scripts/launcher-release.mjs use --from launcher-release/final --to dist
+
+      - name: Deploy the new page
+        id: final
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        timeout-minutes: 5
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy ${{ needs.settings.outputs.wrangler_env }}
+
+      - name: Check the new page and every file
+        run: node scripts/launcher-release.mjs check --url "$LAUNCHER_URL" --dir launcher-release/final --steady 60 --limit 420
+
+      - name: Take the old page after a failure
+        id: back
+        if: failure() && steps.final.outcome != 'skipped'
+        run: node scripts/launcher-release.mjs use --from launcher-release/bridge --to dist
+
+      - name: Put the old page back
+        if: failure() && steps.back.outcome == 'success'
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        timeout-minutes: 5
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy ${{ needs.settings.outputs.wrangler_env }}
+
+      - name: Check the old page is back
+        if: failure() && steps.back.outcome == 'success'
+        run: node scripts/launcher-release.mjs check --url "$LAUNCHER_URL" --dir launcher-release/bridge --limit 420
+
       - name: Publish deployment links
         env:
-          LAUNCHER_URL: ${{ needs.settings.outputs.launcher_url }}
           PLAYGROUND_ORIGIN: ${{ needs.settings.outputs.playground_origin }}
         run: |
           {
