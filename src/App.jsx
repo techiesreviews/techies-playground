@@ -156,10 +156,11 @@ const CHANGELOG_ENTRIES = [
     summary: 'If your saved site is open in another tab, you can ask to open it here instead.',
     changes: [
       'Close all older Playground tabs before you use the new version.',
-      'You can add ZIPs to a new site even if you closed the last site during installation.',
+      'If you close a site during installation, setup confirms that your ZIPs stayed in this browser.',
       'Closing a site cancels its snapshot download. Export is ready again on the next site.',
       'If the saved files are gone, you can start again from the recipe in Past spin-ups.',
-      'Playground waits for the first tab to save your changes. If saving fails, the site stays open there.',
+      'You can cancel while the first tab saves. The site stays open there if you cancel or the save fails.',
+      'If a save stalls, you can close without saving after 15 seconds.',
     ],
   },
   {
