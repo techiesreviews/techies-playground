@@ -158,3 +158,4 @@ Prefer, in order:
 - [Recipe replacement](2026-12-28-recipe-replacement.md) covers the choice to replace a saved recipe or keep the draft.
 - [ZIP uploads, saved sites and vault resets](2026-12-28-site-ownership-and-vault-reset.md) covers switching drafts, choosing a site and waiting for another tab.
 - [Browser checks](2026-12-29-state-browser-checks.md) records the five Chromium checks for these flows.
+- [Full recipe names and uploads across saves](2026-12-29-full-recipe-names.md) covers separate recipe IDs, site choices and the two vault reset screens.
