@@ -495,8 +495,29 @@ async function sharedSite(page) {
   await page.locator('dialog[open]').waitFor({ state: 'hidden' })
   assert.ok(await snapshot(page).isEnabled())
   assert.deepEqual(await edits(page, 'state_two'), ['saved', 'saved'])
+
+  const departing = await tab(context)
+  await refused(departing)
+  await holdSave(page)
+  await button(departing, here).click()
+  await page.waitForFunction(() => window.finishSave !== null)
+  await departing.close({ runBeforeUnload: false })
+  await page.evaluate(() => window.finishSave())
+  await page.locator('dialog[open]').waitFor({ state: 'hidden' })
+  assert.deepEqual(await edits(page, ''), ['saved', 'saved'])
+
   await refused(other)
-  await launch(other, button(other, here))
+  await holdSave(page)
+  await Promise.all([
+    launch(other, button(other, here)),
+    (async () => {
+      await page.waitForFunction(() => window.finishSave !== null)
+      await button(page, 'Close without saving').waitFor()
+      assert.ok(await other.getByText('The other tab is saving your changes…', { exact: true }).isVisible())
+      assert.ok(await button(other, 'Cancel').isEnabled())
+      await page.evaluate(() => window.finishSave())
+    })(),
+  ])
   await page.getByText(opened, { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => window.stateCheck.clientRef.current), null)
   await shots(page, 'handed-over')
@@ -507,8 +528,14 @@ async function sharedSite(page) {
   const reopened = await tab(context)
   await refused(reopened)
   await page.close()
-  await other.close({ runBeforeUnload: false })
-  await launch(reopened, button(reopened, here))
+  await holdSave(other)
+  await Promise.all([
+    launch(reopened, button(reopened, here)),
+    (async () => {
+      await other.waitForFunction(() => window.finishSave !== null)
+      await other.close({ runBeforeUnload: false })
+    })(),
+  ])
   assert.deepEqual(await edits(reopened, ''), ['saved', 'saved'])
 
   await holdSave(reopened)
