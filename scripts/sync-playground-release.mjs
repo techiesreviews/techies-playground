@@ -42,7 +42,7 @@ export function getNextPatchVersion(version) {
   return `${match[1]}.${match[2]}.${Number(match[3]) + 1}`
 }
 
-function formatReleaseDate(date) {
+export function formatReleaseDate(date) {
   return new Intl.DateTimeFormat('en-US', { day: 'numeric', month: 'long', timeZone: 'UTC', year: 'numeric' }).format(date)
 }
 
