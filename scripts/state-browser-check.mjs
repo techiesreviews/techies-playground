@@ -500,7 +500,23 @@ async function sharedSite(page) {
   await other.close({ runBeforeUnload: false })
   await launch(reopened, button(reopened, here))
   assert.deepEqual(await edits(reopened, ''), ['saved', 'saved'])
-  return 'The second tab stayed closed on Cancel, timeout and save failure. Retry and an abrupt tab close both preserved the first edit.'
+
+  await holdSave(reopened)
+  await button(reopened, 'Close Playground').click()
+  await reopened.waitForFunction(() => window.finishSave !== null)
+  await reopened.waitForTimeout(16_000) // Keep unmount pending past the 15-second warning.
+  const discard = button(reopened, 'Close without saving')
+  await discard.waitFor()
+  await reopened.keyboard.press('Escape')
+  await reopened.keyboard.press('Escape')
+  assert.ok(await discard.isVisible(), 'Escape hid the only way to close the site')
+  // Simulate a browser that closes the native dialog despite cancel prevention.
+  await reopened.locator('dialog[open]').evaluate(dialog => dialog.close())
+  await discard.waitFor()
+  await shots(reopened, 'slow-save')
+  await discard.click()
+  await button(reopened, 'Close Playground').waitFor({ state: 'hidden' })
+  return 'Cancel during a save restored editing. Both edits survived transfer and abrupt closure. Two Escape presses kept Close without saving available.'
 }
 
 async function missingFiles(page) {
