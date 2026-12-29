@@ -308,6 +308,6 @@ All nine checks passed together on the local launcher and a separate local Playg
 | `closeUpload` | The interrupted ZIP stayed in the library. Site B installed a new ZIP on the same page. |
 | `closeExport` | Only Site B downloaded a snapshot. Its ZIP signature and filename matched. |
 | `sharedSite` | Cancel, silence and a failed save kept the first site open. Retry restored the last edit. An abrupt tab close freed the lock. |
-| `missingFiles` | No kept history untouched. Yes restored the same ID and history row. A plugin failure offered no replacement. |
+| `missingFiles` | **Not now** kept history untouched. **Start a new site** restored the same ID and history row. A plugin failure offered no replacement. |
 
 The browser check simulates silence by dropping the request and a storage failure by rejecting the final save call. It closes the holding tab without running unload handlers. It does not simulate a full disk or a machine crash. For the mixed-version check and limits, see the [change record](changes/2026-12-29-saved-site-handover.md).

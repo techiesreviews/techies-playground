@@ -1393,13 +1393,15 @@ function FeaturedPluginCard({ plugin, selected, onToggle }) {
   )
 }
 
-function SiteDialog({ message, action, onAction, onCancel, onEscape = onCancel, cancelLabel = 'Cancel' }) {
+function SiteDialog({ message, action, onAction, onCancel, onEscape = onCancel, cancelLabel = 'Cancel', focusCancel = false }) {
   const ref = useRef(null)
+  const cancelRef = useRef(null)
   useEffect(() => {
     const dialog = ref.current
     dialog.showModal()
+    if (focusCancel) cancelRef.current.focus()
     return () => dialog.close()
-  }, [])
+  }, [focusCancel])
   return (
     <dialog
       ref={ref}
@@ -1418,7 +1420,7 @@ function SiteDialog({ message, action, onAction, onCancel, onEscape = onCancel, 
         {(action || onCancel) && (
           <div className="flex flex-wrap gap-2">
             {action && <button type="button" onClick={onAction} className="min-h-11 rounded-lg bg-teal-700 px-4 py-2 text-sm/5 font-medium text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-teal-900">{action}</button>}
-            {onCancel && <button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-neutral-200">{cancelLabel}</button>}
+            {onCancel && <button ref={cancelRef} type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-neutral-200">{cancelLabel}</button>}
           </div>
         )}
       </div>
@@ -2629,7 +2631,7 @@ export default function App() {
             signal.addEventListener('abort', resolve, { once: true })
             setSiteDialog({
               message: `The saved files of "${runtimeRecipe.name}" are gone. Start a new site from this recipe?`,
-              action: 'Yes', cancelLabel: 'No', onCancel: closePlayground,
+              action: 'Start a new site', cancelLabel: 'Not now', focusCancel: true, onCancel: closePlayground,
               onAction: () => { signal.removeEventListener('abort', resolve); setSiteDialog(null); resolve() },
             })
           })

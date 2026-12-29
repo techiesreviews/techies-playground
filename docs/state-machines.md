@@ -55,7 +55,7 @@ An earlier site without an owner opens directly for names made of English letter
 | Browser, unreadable site or owner list | Stop before writing | Keep both lists and explain how to launch a temporary site, and what clearing the browser data also deletes. |
 | Browser, new ID | Complete initial setup and mount the files | Copy the site into browser storage and remember its ID. |
 | Browser, remembered ID with files | Mount the saved files at startup | Load them into memory and skip one-time setup. A startup error never offers a replacement. |
-| Remembered ID, folder absent or empty | Ask whether to start again | No keeps the saved ID and history untouched. Yes runs the recipe anew under the same ID and updates its history row. |
+| Remembered ID, folder absent or empty | Ask whether to start again | **Not now** has focus and keeps the saved ID and history untouched. **Start a new site** runs the recipe anew under the same ID and updates its history row. |
 | Starting again | Check the folder again before copying files | Stop if anything appeared or the check failed. |
 | Cannot read the folder | End the launch and release the lock | Report the read error. Never assume the files are gone. |
 

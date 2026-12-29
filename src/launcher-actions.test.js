@@ -1582,3 +1582,16 @@ test('OK and Escape both return focus to Launch after a handover', () => {
     assert.ok(focused)
   }
 })
+
+test('the first choice for missing files keeps the site and history untouched', async () => {
+  let prompt
+  const state = await savedLaunch({
+    inspect: () => ({ missing: true }),
+    choose(dialog) { prompt = dialog; dialog.onCancel() },
+  })
+  assert.equal(prompt.action, 'Start a new site')
+  assert.equal(prompt.cancelLabel, 'Not now')
+  assert.ok(prompt.focusCancel)
+  assert.equal(state.starts, 0)
+  assert.equal(state.releases, 1)
+})
