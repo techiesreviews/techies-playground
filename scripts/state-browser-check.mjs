@@ -485,6 +485,8 @@ async function sharedSite(page) {
   await button(other, 'Try again').click()
   await page.waitForFunction(() => window.finishSave !== null)
   await other.getByText('The other tab is saving your changes…', { exact: true }).waitFor()
+  await other.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(await other.locator('dialog [aria-busy=true] span').evaluate(el => getComputedStyle(el).animationName), 'none')
   await shots(other, 'waiting-for-save')
   await shots(page, 'saving')
   await button(other, 'Cancel').click()

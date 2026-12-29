@@ -1606,3 +1606,12 @@ test('the missing files question isolates a right-to-left recipe name', async ()
   })
   assert.ok(prompt.message.includes('"\u2068موقع 12\u2069"'))
 })
+
+test('saving and waiting dialogs use the shared reduced-motion spinner', () => {
+  const component = source.slice(source.indexOf('function SiteDialog('), source.indexOf('export default function App('))
+  assert.ok(component.includes('aria-busy={busy}'))
+  assert.ok(component.includes('{busy && <Spinner'))
+  for (const text of ['Waiting for the other tab…', 'The other tab is saving your changes…', 'Saving changes…']) {
+    assert.ok(source.includes(`message: '${text}', busy: true`))
+  }
+})

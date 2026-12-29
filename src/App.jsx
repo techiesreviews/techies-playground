@@ -127,7 +127,7 @@ import {
 } from './lib/checks'
 import { runPluginUpdates, updatesAnnouncement } from './lib/plugin-updates'
 import { readMarkerLine } from './lib/output-marker'
-import { UpdatesControl } from './UpdatesControl'
+import { Spinner, UpdatesControl } from './UpdatesControl'
 import { UploadControl } from './UploadControl'
 import { ChecksButton, ChecksPanel } from './ChecksPanel'
 import { AddKeyForm, KeyPlusIcon, LicenseManager, VaultUnlockPrompt } from './LicensePanel'
@@ -1393,7 +1393,7 @@ function FeaturedPluginCard({ plugin, selected, onToggle }) {
   )
 }
 
-function SiteDialog({ message, action, onAction, onCancel, onEscape = onCancel, cancelLabel = 'Cancel', focusCancel = false }) {
+function SiteDialog({ message, busy = false, action, onAction, onCancel, onEscape = onCancel, cancelLabel = 'Cancel', focusCancel = false }) {
   const ref = useRef(null)
   const cancelRef = useRef(null)
   useEffect(() => {
@@ -1416,7 +1416,10 @@ function SiteDialog({ message, action, onAction, onCancel, onEscape = onCancel, 
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-5 text-neutral-950 shadow-2xl ring-1 ring-neutral-950/10 backdrop:bg-neutral-950/40"
     >
       <div className="grid gap-4">
-        <p id="site-message" role="status" className="text-pretty text-base/6 font-medium [overflow-wrap:anywhere]">{message}</p>
+        <p id="site-message" role="status" aria-busy={busy} className="flex items-center gap-2 text-pretty text-base/6 font-medium [overflow-wrap:anywhere]">
+          {busy && <Spinner className="text-teal-700" />}
+          {message}
+        </p>
         {(action || onCancel) && (
           <div className="flex flex-wrap gap-2">
             {action && <button type="button" onClick={onAction} className="min-h-11 rounded-lg bg-teal-700 px-4 py-2 text-sm/5 font-medium text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 active:bg-teal-900">{action}</button>}
@@ -2373,7 +2376,7 @@ export default function App() {
     while (!signal.aborted) {
       const result = await requestSiteLock(`${PERSISTED_SITES_KEY}:${siteId}`, {
         locks: navigator.locks, signal, handOver, takeOver,
-        onSaving: () => setSiteDialog({ message: 'The other tab is saving your changes…', onCancel: closePlayground }),
+        onSaving: () => setSiteDialog({ message: 'The other tab is saving your changes…', busy: true, onCancel: closePlayground }),
       })
       if (typeof result !== 'string') {
         if (signal.aborted) { result.release(); return }
@@ -2391,7 +2394,7 @@ export default function App() {
           action: result === 'busy' ? 'Open it here instead' : 'Try again',
           onAction: () => {
             signal.removeEventListener('abort', resolve)
-            setSiteDialog({ message: 'Waiting for the other tab…', onCancel: closePlayground })
+            setSiteDialog({ message: 'Waiting for the other tab…', busy: true, onCancel: closePlayground })
             resolve()
           },
           onCancel: closePlayground,
@@ -2424,7 +2427,7 @@ export default function App() {
       if (site.ready) stopPreviewSessionRef.current = hostPreviewSession(site.scope)
     }
     if (!site?.discard && (site?.mounting || site?.client)) {
-      setSiteDialog({ message: 'Saving changes…' })
+      setSiteDialog({ message: 'Saving changes…', busy: true })
       const save = async () => {
         if (site.mounting) await site.mounting
         if (site.client) await finishSiteWrites(client || site.client)
@@ -2466,7 +2469,7 @@ export default function App() {
         clearTimeout(timer)
       }
       if (handOver === true && !site.discard) {
-        setSiteDialog({ message: 'Saving changes…' })
+        setSiteDialog({ message: 'Saving changes…', busy: true })
         const reclaimed = await site.transfer()
         if (reclaimed !== 'busy') {
           Object.assign(site, reclaimed)
