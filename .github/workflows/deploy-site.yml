@@ -10,6 +10,11 @@ on:
         description: production or preview
         required: true
         type: string
+      live_commit:
+        description: Commit the live launcher was built from. Only used while the site has no release.json.
+        required: false
+        default: ''
+        type: string
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
@@ -294,8 +299,14 @@ jobs:
       - name: Find the live launcher's commit
         id: live
         env:
-          PREVIOUS_PUSH: ${{ github.event.before }}
-        run: node scripts/launcher-release.mjs live --url "$LAUNCHER_URL" --fallback="$PREVIOUS_PUSH" >> "$GITHUB_OUTPUT"
+          GIVEN_COMMIT: ${{ inputs.live_commit || github.event.before }}
+        run: node scripts/launcher-release.mjs live --url "$LAUNCHER_URL" --fallback="$GIVEN_COMMIT" >> "$GITHUB_OUTPUT"
+
+      # The deploy job uses this release's Worker and settings for the old page too.
+      - name: Check the Worker and its settings did not change
+        env:
+          LIVE_COMMIT: ${{ steps.live.outputs.commit }}
+        run: node scripts/launcher-release.mjs same-worker --old-commit "$LIVE_COMMIT"
 
       # Outside this checkout, because Tailwind reads every file in the project folder.
       - name: Rebuild the live launcher from its commit
@@ -308,7 +319,13 @@ jobs:
           npm run build
 
       - name: Check the rebuilt launcher is the live one
-        run: node scripts/launcher-release.mjs check --url "$LAUNCHER_URL" --dir "$RUNNER_TEMP/live-launcher/dist" --limit 120
+        env:
+          LIVE_COMMIT: ${{ steps.live.outputs.commit }}
+        run: |
+          node scripts/launcher-release.mjs check --url "$LAUNCHER_URL" --dir "$RUNNER_TEMP/live-launcher/dist" --limit 120 || {
+            echo "The live launcher is not this build of $LIVE_COMMIT. Nothing was deployed. Next: start a manual run with live_commit, the full ID of the commit it was built from." >&2
+            exit 1
+          }
 
       - name: Put the named files of both launchers together
         env:

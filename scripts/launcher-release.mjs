@@ -13,7 +13,11 @@ import { parseArgs } from 'node:util'
 
 const COMMIT = /^(?!0{40})[0-9a-f]{40}$/
 const RELEASE_FILE = 'release.json'
-const TYPES = { '.js': 'javascript', '.css': 'css', '.html': 'html', '.json': 'json' }
+// What Cloudflare calls each file. A file without an extension comes without a type.
+const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.zip': 'application/zip', '': 'no type' }
+// Both steps are served by this release's Worker and settings, never by those of an older commit.
+const WORKER_FILES = ['worker.js', 'wrangler.jsonc']
+const NEXT_STEP = 'Next: start a manual run with live_commit, the full ID of the commit the live launcher was built from.'
 
 async function readBuild(dir) {
   const files = new Map()
@@ -69,14 +73,23 @@ export async function findLiveCommit({ url, fallback = '', fetcher = fetch, isAn
   if (!response.ok) throw new Error(`${RELEASE_FILE} answered ${response.status}.`)
   // Launchers from before this file answer with their page: use the commit before this push.
   const commit = response.headers.get('content-type')?.includes('json') ? (await response.json()).commit : fallback
-  if (!COMMIT.test(commit)) throw new Error('Found no commit for the live launcher.')
-  if (!isAncestor(commit)) throw new Error(`The live launcher ${commit} is not an earlier commit of this release.`)
+  if (!COMMIT.test(commit)) throw new Error(`Found no commit for the live launcher. ${NEXT_STEP}`)
+  if (!isAncestor(commit)) throw new Error(`The live launcher ${commit} is not an earlier commit of this release. ${NEXT_STEP}`)
   return commit
+}
+
+// `blobOf` gives Git's ID of a committed file, so nothing a build script writes counts.
+export function checkSameWorker({ oldCommit, blobOf }) {
+  if (!COMMIT.test(oldCommit)) throw new Error(`Not a full commit ID: ${oldCommit}`)
+  const changed = WORKER_FILES.filter((name) => blobOf(oldCommit, name) !== blobOf('HEAD', name))
+  if (changed.length) {
+    throw new Error(`${changed.join(' and ')} changed since the live launcher ${oldCommit}. The old page would run with the new version. Nothing was deployed. Next: "A changed Worker" in docs/agents/kitchen-extras.md.`)
+  }
 }
 
 // Needs three clean rounds in a row that together last `steady` seconds, within `limit` seconds.
 export async function checkSite({
-  url, dir, only, steady = 0, limit = 300, fetcher = fetch, log = console.log,
+  url, dir, only, steady = 0, limit = 300, pause = 10, fetcher = fetch, log = console.log,
   now = Date.now, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }) {
   const names = only ?? (await readdir(dir, { recursive: true, withFileTypes: true }))
@@ -88,6 +101,9 @@ export async function checkSite({
     return [name, contents]
   }))
   if (!files.length) throw new Error(`No files to check in ${dir}.`)
+  for (const name of names) {
+    if (!(path.extname(name) in TYPES)) throw new Error(`${name} has no expected type. Add it to TYPES in scripts/launcher-release.mjs.`)
+  }
 
   const problemWith = async ([name, contents]) => {
     try {
@@ -96,7 +112,7 @@ export async function checkSite({
       const body = Buffer.from(await response.arrayBuffer())
       if (response.status !== 200) return `${name} answered ${response.status}`
       const type = response.headers.get('content-type') ?? 'no type'
-      if (!type.includes(TYPES[path.extname(name)] ?? '')) return `${name} came as ${type}`
+      if (type.split(';')[0].trim() !== TYPES[path.extname(name)]) return `${name} came as ${type}`
       return body.equals(contents) ? null : `${name} has other contents`
     } catch (error) {
       return `${name}: ${error.message}`
@@ -120,7 +136,7 @@ export async function checkSite({
     log(`Round ${round}: ${result}`)
     if (clean >= 3 && now() - cleanSince >= steady * 1000) return round
     if (now() - start >= limit * 1000) throw new Error(`${url} was not clean for long enough. Last round: ${result}`)
-    await sleep(10_000)
+    await sleep(pause * 1000)
   }
 }
 
@@ -133,22 +149,33 @@ function isAncestor(commit) {
   }
 }
 
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()
+
+function seconds(values, name, otherwise) {
+  const value = values[name] ?? String(otherwise)
+  if (!/^\d+$/.test(value)) throw new Error(`--${name} needs a whole number of seconds.`)
+  return Number(value)
+}
+
 async function main([command, ...args]) {
   const text = { type: 'string' }
   const { values } = parseArgs({
     args,
-    options: { url: text, dir: text, only: text, steady: text, limit: text, fallback: text, from: text, to: text, old: text, new: text, 'old-commit': text, 'new-commit': text, out: text },
+    options: { url: text, dir: text, only: text, steady: text, limit: text, pause: text, fallback: text, from: text, to: text, old: text, new: text, 'old-commit': text, 'new-commit': text, out: text },
   })
   if (command === 'live') {
     console.log(`commit=${await findLiveCommit({ url: values.url, fallback: values.fallback, isAncestor })}`)
+  } else if (command === 'same-worker') {
+    checkSameWorker({ oldCommit: values['old-commit'], blobOf: (commit, name) => git('rev-parse', '--verify', `${commit}:${name}`) })
+    console.log('The live launcher and this release use the same worker.js and wrangler.jsonc.')
   } else if (command === 'assemble') {
     await assembleRelease({ oldDir: values.old, newDir: values.new, oldCommit: values['old-commit'], newCommit: values['new-commit'], out: values.out })
   } else if (command === 'use') {
     await useRelease(values)
   } else if (command === 'check') {
-    await checkSite({ url: values.url, dir: values.dir, only: values.only?.split(','), steady: Number(values.steady ?? 0), limit: Number(values.limit ?? 300) })
+    await checkSite({ url: values.url, dir: values.dir, only: values.only?.split(','), steady: seconds(values, 'steady', 0), limit: seconds(values, 'limit', 300), pause: seconds(values, 'pause', 10) })
   } else {
-    throw new Error('Use: live, assemble, use or check.')
+    throw new Error('Use: live, same-worker, assemble, use or check.')
   }
 }
 
