@@ -1,3 +1,5 @@
+import { fullRecipeName } from './recipe.js'
+
 export function shouldWarnBeforeUnload({ playgroundOpen, running, storage }) {
   return Boolean(playgroundOpen && running && storage === 'temporary')
 }
@@ -17,7 +19,7 @@ export function persistedSiteId(recipe) {
 }
 
 export function siteIdentity({ name, wordpress, php }) {
-  return JSON.stringify([name, wordpress, php])
+  return JSON.stringify([fullRecipeName(name), wordpress, php])
 }
 
 const siteListError = "Your saved sites list could not be read. You can still launch a temporary site. Clearing this site's browser data repairs the list, but also deletes your recipes, ZIPs and licenses."
