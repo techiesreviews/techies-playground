@@ -174,7 +174,7 @@ async function writeMarker(page) {
 }
 async function saved(page, id) {
   for (let i = 0; i < 40; i++) {
-    if (await readMarker(page, id).catch(() => '') === 'first site') return
+    if (await readMarker(page, id).catch(() => '') === 'first site') return // The folder may still be copying.
     await page.waitForTimeout(250) // The copy shows nowhere on the page, so look in the storage again after a moment.
   }
   throw new Error('The marker never reached browser storage')
@@ -263,6 +263,8 @@ async function replaceRecipe(page) {
   const records = await stored(page, SAVED_RECIPES_KEY)
   assert.deepEqual(records.map(row => row.recipe.name), ['大阪', '東京', 'Site A'])
   assert.equal(new Set(records.map(row => row.id)).size, 3)
+  for (const name of ['東京', '大阪']) await button(page, 'Start ' + name).waitFor()
+  await page.screenshot({ path: '.scratch/recipe-rows.png', fullPage: true })
   return 'Cancel kept both drafts. Confirming replaced Site A. 東京 and 大阪 survived a reload.'
 }
 
@@ -287,8 +289,12 @@ async function vaultReset(page) {
   await page.locator('[title="Licenses"]').click()
   await answer(page, /Reset the encrypted vault/, true, () => button(page, 'Reset vault').click())
   await page.getByText('The reset will finish when you close the other Playground tabs.').waitFor()
+  const panel = page.getByRole('dialog', { name: 'Encrypted license vault' })
+  await panel.screenshot({ path: '.scratch/vault-wait.png' })
   await other.close()
   await page.getByText('Vault reset complete.', { exact: true }).waitFor()
+  await button(page, 'Create encrypted vault').waitFor()
+  await panel.screenshot({ path: '.scratch/vault-result.png' })
   const events = await page.evaluate(() => window.resetEvents.filter(event => event !== 'idle'))
   assert.deepEqual(events, ['pending', 'blocked', 'success'])
   assert.deepEqual(await page.evaluate(() => window.stateCheck.vault.listLicenseMetadata()), [])
