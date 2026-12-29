@@ -20,7 +20,7 @@ export function siteIdentity({ name, wordpress, php }) {
   return JSON.stringify([name, wordpress, php])
 }
 
-const siteListError = "Your saved sites list could not be read. Launch a temporary site, or clear this site's data in your browser."
+const siteListError = "Your saved sites list could not be read. You can still launch a temporary site. Clearing this site's browser data repairs the list, but also deletes your recipes, ZIPs and licenses."
 const validSiteId = id => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,95}$/.test(id)
 
 function readSiteList(storage, key, valid) {

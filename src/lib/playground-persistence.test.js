@@ -114,7 +114,7 @@ test('a damaged saved-site list or owner list stays untouched and offers a tempo
         setItem: () => assert.fail('damaged lists must stay untouched'),
       }
       await assert.rejects(async () => claimSite(recipe, storage, 'sites'), {
-        message: "Your saved sites list could not be read. Launch a temporary site, or clear this site's data in your browser.",
+        message: "Your saved sites list could not be read. You can still launch a temporary site. Clearing this site's browser data repairs the list, but also deletes your recipes, ZIPs and licenses.",
       })
     }
   }
