@@ -2393,7 +2393,7 @@ export default function App() {
     }
   }
 
-  async function closePlayground(handOver = false) {
+  async function closePlayground(handOver = false, launchError) {
     const site = siteRef.current
     if (site?.closing) return
     if (site) site.closing = true
@@ -2435,12 +2435,22 @@ export default function App() {
       } catch {
         // A failed initial mount has no journal to retry. A mounted site stays here.
         if (site.client) {
+          const discard = () => { site.discard = true; return closePlayground() }
+          if (!site.ready) {
+            site.closing = false
+            setStatus({ running: false, step: 0, message: '' })
+            setSiteDialog({
+              message: `${launchError || 'The site did not finish starting.'} Your changes could not be saved.`,
+              action: 'Close without saving', onAction: discard,
+            })
+            return false
+          }
           resumeSite()
           const keepOpen = () => setSiteDialog(null)
           setSiteDialog({
             message: 'Your changes could not be saved, so this site stays open here.',
             action: 'Keep open', onAction: keepOpen, onEscape: keepOpen,
-            cancelLabel: 'Close without saving', onCancel: () => { site.discard = true; closePlayground() },
+            cancelLabel: 'Close without saving', onCancel: discard,
           })
           return false
         }
@@ -2815,8 +2825,9 @@ echo 'PLAYGROUND_ACTIVE_THEME:' . get_option('stylesheet');
       }
     } catch (caught) {
       if (launchId !== launchIdRef.current) return
-      const closed = await closePlayground()
-      if (closed && launchIdRef.current === launchId + 1) setError(caught instanceof Error ? caught.message : 'Playground failed to start.')
+      const message = caught instanceof Error ? caught.message : 'Playground failed to start.'
+      const closed = await closePlayground(false, message)
+      if (closed && launchIdRef.current === launchId + 1) setError(message)
     }
   }
   launchRef.current = launch
