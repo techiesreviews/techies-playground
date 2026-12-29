@@ -205,7 +205,7 @@ async function writeMarker(page) {
 async function saved(page, id) {
   for (let i = 0; i < 40; i++) {
     if (await directory(page, id, 'read').catch(() => '') === 'first site') return
-    await page.waitForTimeout(250)
+    await page.waitForTimeout(250) // The copy shows nowhere on the page, so look in the storage again after a moment.
   }
   throw new Error('The marker never reached browser storage')
 }
