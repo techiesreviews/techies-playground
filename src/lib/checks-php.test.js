@@ -18,10 +18,7 @@ foreach ( array( 'admin_head', 'admin_print_footer_scripts', 'wp_head', 'wp_prin
 }
 `
 
-async function render(check) {
-  const php = new PHP(await loadPHPRuntime(await getPHPLoaderModule()))
-  php.writeFile('/plugin.php', CHECKS_PLUGIN)
-  php.writeFile('/harness.php', HARNESS)
+async function render(php, check) {
   const response = await php.run({ scriptPath: '/harness.php', env: { CHECK: check } })
   assert.equal(response.errors, '', response.errors)
   const [, head, footer, frontHead, frontFooter] = response.text.split(/\[(?:admin_head|admin_print_footer_scripts|wp_head|wp_print_footer_scripts)\]/)
@@ -31,15 +28,18 @@ async function render(check) {
 }
 
 test('prints only the script its check asks for', async () => {
-  const queryMonitor = await render('query-monitor')
+  const php = new PHP(await loadPHPRuntime(await getPHPLoaderModule()))
+  php.writeFile('/plugin.php', CHECKS_PLUGIN)
+  php.writeFile('/harness.php', HARNESS)
+  const queryMonitor = await render(php, 'query-monitor')
   assert.equal(queryMonitor.head, '')
   assert.match(queryMonitor.footer, /#wp-admin-bar-query-monitor > a/)
   // Query Monitor reopens its last panel itself; clicking its toggle then would close it.
   assert.match(queryMonitor.footer, /localStorage\.getItem\(panelKey\)/)
-  const codeProfiler = await render('code-profiler')
+  const codeProfiler = await render(php, 'code-profiler')
   assert.match(codeProfiler.head, /localStorage\.removeItem\('qm-admin-panel'\)/)
   assert.equal(codeProfiler.footer, '')
-  for (const other of ['', 'unknown']) assert.deepEqual(await render(other), { head: '', footer: '' })
+  for (const other of ['', 'unknown']) assert.deepEqual(await render(php, other), { head: '', footer: '' })
 })
 
 // Runs the measure must-use plugin in real PHP 8.3 against stubbed WordPress functions: a
