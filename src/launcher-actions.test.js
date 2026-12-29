@@ -1629,3 +1629,14 @@ test('files that reappear during a rebuild stop the launch before mounting or wr
   assert.equal(state.error, 'Saved files appeared while WordPress was starting. Launch again to open them.')
   assert.equal(state.releases, 1)
 })
+
+test('a live older Playground tab stops startup and releases the site lock', async () => {
+  const scope = 'launcher-012345abcdef'
+  const state = await savedLaunch({
+    inspect: () => ({ scope }),
+    alive: value => value === scope,
+  })
+  assert.equal(state.starts, 0)
+  assert.equal(state.error, 'Close the older Playground tab that has this site open, then try again.')
+  assert.equal(state.releases, 1)
+})
