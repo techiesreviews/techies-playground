@@ -2364,7 +2364,7 @@ export default function App() {
       if (typeof result !== 'string') {
         if (signal.aborted) { result.release(); return }
         setSiteDialog(null)
-        site.release = result.release
+        Object.assign(site, result)
         siteRef.current = site
         return site
       }
@@ -2403,6 +2403,12 @@ export default function App() {
     stopPreviewSessionRef.current?.()
     stopPreviewSessionRef.current = null
     setSiteDialog(null)
+    function resumeSite() {
+      site.closing = false
+      clientRef.current = client || site.client
+      launchAbortRef.current = new AbortController()
+      if (site.ready) stopPreviewSessionRef.current = hostPreviewSession(site.scope)
+    }
     if (!site?.discard && (site?.mounting || site?.client)) {
       setSiteDialog({ message: 'Saving changes…' })
       const save = async () => {
@@ -2423,10 +2429,7 @@ export default function App() {
       } catch {
         // A failed initial mount has no journal to retry. A mounted site stays here.
         if (site.client) {
-          site.closing = false
-          clientRef.current = client || site.client
-          launchAbortRef.current = new AbortController()
-          if (site.ready) stopPreviewSessionRef.current = hostPreviewSession(site.scope)
+          resumeSite()
           const keepOpen = () => setSiteDialog(null)
           setSiteDialog({
             message: 'Your changes could not be saved, so this site stays open here.',
@@ -2437,6 +2440,26 @@ export default function App() {
         }
       } finally {
         clearTimeout(timer)
+      }
+      if (handOver === true && !site.discard) {
+        setSiteDialog({ message: 'Saving changes…' })
+        const reclaimed = await site.transfer()
+        if (reclaimed !== 'busy') {
+          Object.assign(site, reclaimed)
+          try {
+            await site.client.mountOpfs({ ...site.mountDescriptor, initialSyncDirection: 'opfs-to-memfs' })
+            resumeSite()
+            setSiteDialog(null)
+          } catch {
+            site.closing = false
+            site.discard = true
+            setSiteDialog({
+              message: 'Your changes were saved, but the site could not reconnect to its files. Close it and launch again.',
+              action: 'Close', onAction: closePlayground,
+            })
+          }
+          return true
+        }
       }
       setSiteDialog(null)
     }
@@ -2457,8 +2480,10 @@ export default function App() {
     setBarMessage('')
     siteRef.current = null
     if (handOver === true && site?.client && !site.discard) siteNotice('This site was opened in another tab. Your changes were saved.')
-    else window.requestAnimationFrame(() => launchButtonRef.current?.focus())
-    site?.release()
+    else {
+      window.requestAnimationFrame(() => launchButtonRef.current?.focus())
+      site?.release()
+    }
     return true
   }
 
@@ -2596,6 +2621,7 @@ export default function App() {
         mountpoint: '/wordpress',
         initialSyncDirection: hasPersistedSite ? 'opfs-to-memfs' : 'memfs-to-opfs',
       }
+      if (site) site.mountDescriptor = mountDescriptor
       if (usesBrowserStorage) requestPersistentStorage(navigator.storage)
       const client = await startPlaygroundWithin({
         isCurrent: () => launchId === launchIdRef.current,

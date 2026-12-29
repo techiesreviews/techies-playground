@@ -112,3 +112,24 @@ test('a reply ends the deadline even when saving takes longer than the wait for 
   t.after(() => holder.release())
   assert.ok(saving && locks.held)
 })
+
+test('the first tab can reclaim the lock if the requester cancels during the save', async t => {
+  const locks = browserLocks()
+  const started = Promise.withResolvers()
+  const saved = Promise.withResolvers()
+  const first = await open(locks, { handOver: async () => {
+    started.resolve()
+    await saved.promise
+  } })
+  t.after(() => first.release())
+  const abort = new AbortController()
+  const second = open(locks, { takeOver: true, signal: abort.signal })
+  await started.promise
+  abort.abort()
+  await assert.rejects(second, { name: 'AbortError' })
+  saved.resolve()
+  const reclaimed = await first.transfer()
+  t.after(() => reclaimed.release())
+  assert.ok(locks.held && !locks.waiting)
+  assert.equal(await open(locks), 'busy')
+})
