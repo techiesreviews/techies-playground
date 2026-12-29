@@ -1404,6 +1404,12 @@ function SiteDialog({ message, action, onAction, onCancel, onEscape = onCancel, 
     <dialog
       ref={ref}
       aria-labelledby="site-message"
+      closedby={onEscape ? 'closerequest' : 'none'}
+      onClose={({ currentTarget: dialog }) => {
+        if (!dialog.isConnected || dialog.open) return
+        if (onEscape) onEscape()
+        else dialog.showModal()
+      }}
       onCancel={event => { event.preventDefault(); onEscape?.() }}
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-5 text-neutral-950 shadow-2xl ring-1 ring-neutral-950/10 backdrop:bg-neutral-950/40"
     >
