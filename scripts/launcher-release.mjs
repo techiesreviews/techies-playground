@@ -107,7 +107,7 @@ export async function checkSite({
     .filter((entry) => entry.isFile())
     .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
   const files = await Promise.all(names.map(async (name) => {
-    const contents = await readFile(path.join(dir, name)).catch(() => null)
+    const contents = await readFile(path.join(dir, name)).catch(() => null) // A failed read gives null: the next line then stops the run and names the file.
     if (!contents) throw new Error(`${name} is not in ${dir}.`)
     return [name, contents]
   }))
