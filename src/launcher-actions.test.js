@@ -1412,3 +1412,65 @@ for (const outcome of ['success', 'failure']) {
     assert.equal(busy, false)
   })
 }
+
+function savingSite(client) {
+  const dialogs = []
+  let released = false, shown = true
+  const site = { client, ready: true, scope: 'test', release() { released = true } }
+  const scope = {
+    clientRef: { current: client }, siteRef: { current: site }, launchIdRef: { current: 1 },
+    launchAbortRef: { current: new AbortController() }, stopPreviewSessionRef: {}, unlockResolveRef: {}, iframeRef: {},
+    hostPreviewSession: () => () => {}, finishSiteWrites: client => client.save(),
+    window: { requestAnimationFrame() {} }, setTimeout, clearTimeout,
+    setSiteDialog: dialog => dialogs.push(dialog), setShowPlayground: next => { shown = next },
+  }
+  const close = source.slice(source.indexOf('  async function closePlayground('), source.indexOf('  function requestPlaygroundClose('))
+  for (const setter of close.match(/\bset[A-Z]\w+/g)) scope[setter] ??= () => {}
+  scope.siteNotice = handler('siteNotice', scope)
+  scope.closePlayground = handler('closePlayground', scope)
+  return { close: scope.closePlayground, dialogs, released: () => released, shown: () => shown }
+}
+
+test('a save that never answers offers a way to close the site', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const site = savingSite({ save: () => new Promise(() => {}) })
+  const closing = site.close()
+  await Promise.resolve()
+  assert.equal(site.dialogs.at(-1).message, 'Saving changes…')
+  assert.equal(site.dialogs.at(-1).action, undefined)
+  t.mock.timers.tick(15_000)
+  assert.equal(site.dialogs.at(-1).action, 'Close without saving')
+  assert.equal(site.released(), false, 'the site stays locked until the person chooses')
+  site.dialogs.at(-1).onAction()
+  assert.equal(await closing, true)
+  assert.equal(site.dialogs.at(-1), null)
+  assert.ok(site.released() && !site.shown())
+})
+
+test('a slow save that finishes closes the site without a choice', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const saved = Promise.withResolvers()
+  const site = savingSite({ save: () => saved.promise })
+  const closing = site.close(true)
+  await Promise.resolve()
+  t.mock.timers.tick(15_000)
+  saved.resolve()
+  assert.equal(await closing, true)
+  assert.match(site.dialogs.at(-1).message, /Your changes were saved/)
+  assert.ok(site.released())
+})
+
+test('a failed save keeps the site open until the person closes it without saving', async () => {
+  let saves = 0
+  const site = savingSite({ save: async () => { saves++; throw new Error('Storage full') } })
+  assert.equal(await site.close(), false)
+  const dialog = site.dialogs.at(-1)
+  assert.match(dialog.message, /could not be saved, so this site stays open here/)
+  assert.ok(site.shown() && !site.released())
+  dialog.onEscape()
+  assert.ok(site.shown(), 'Escape keeps the site open')
+  dialog.onCancel()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(saves, 1)
+  assert.ok(site.released() && !site.shown())
+})

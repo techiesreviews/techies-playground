@@ -38,6 +38,10 @@ A closed launch can leave a pending ZIP request. Closing now clears the busy sta
 
 Both late-reply tests in `src/launcher-actions.test.js` first found Export still busy after Close. All 53 affected tests passed after the change. In Chromium, `closeExport` observed only Site B's download and checked the ZIP signature and name.
 
+## A save that fails or never answers
+
+Closing waits for the last save. WordPress may never answer, so after 15 seconds the dialog offers Close without saving. It keeps waiting until someone chooses, because a slow save of a large site can still finish. The same choice appears after a failed save, next to Keep open. The two tests in `src/launcher-actions.test.js` failed first.
+
 ## Final checks
 
 - All [nine Chromium checks](../testing.md#chromium-results-on-29-december-2026) passed in one run. Screenshots at 1280 and 390 px showed the messages and buttons without clipping.

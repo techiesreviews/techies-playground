@@ -1393,7 +1393,7 @@ function FeaturedPluginCard({ plugin, selected, onToggle }) {
   )
 }
 
-function SiteDialog({ message, action, onAction, onCancel, cancelLabel = 'Cancel' }) {
+function SiteDialog({ message, action, onAction, onCancel, onEscape = onCancel, cancelLabel = 'Cancel' }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -1404,7 +1404,7 @@ function SiteDialog({ message, action, onAction, onCancel, cancelLabel = 'Cancel
     <dialog
       ref={ref}
       aria-labelledby="site-message"
-      onCancel={event => { event.preventDefault(); onCancel?.() }}
+      onCancel={event => { event.preventDefault(); onEscape?.() }}
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-5 text-neutral-950 shadow-2xl ring-1 ring-neutral-950/10 backdrop:bg-neutral-950/40"
     >
       <div className="grid gap-4">
@@ -2402,11 +2402,23 @@ export default function App() {
     stopPreviewSessionRef.current?.()
     stopPreviewSessionRef.current = null
     setSiteDialog(null)
-    if (site?.mounting || site?.client) {
+    if (!site?.discard && (site?.mounting || site?.client)) {
       setSiteDialog({ message: 'Saving changes…' })
-      try {
+      const save = async () => {
         if (site.mounting) await site.mounting
         if (site.client) await finishSiteWrites(client || site.client)
+      }
+      let timer
+      // Never stop a slow save. Let the person decide when WordPress may not answer at all.
+      const givenUp = new Promise(resolve => {
+        timer = setTimeout(() => setSiteDialog({
+          message: 'Saving takes longer than usual. If you close now, you can lose your last changes.',
+          action: 'Close without saving',
+          onAction: () => { site.discard = true; resolve() },
+        }), 15_000)
+      })
+      try {
+        await Promise.race([save(), givenUp])
       } catch {
         // A failed initial mount has no journal to retry. A mounted site stays here.
         if (site.client) {
@@ -2414,9 +2426,16 @@ export default function App() {
           clientRef.current = client || site.client
           launchAbortRef.current = new AbortController()
           if (site.ready) stopPreviewSessionRef.current = hostPreviewSession(site.scope)
-          siteNotice('Your changes could not be saved, so this site stays open here.')
+          const keepOpen = () => setSiteDialog(null)
+          setSiteDialog({
+            message: 'Your changes could not be saved, so this site stays open here.',
+            action: 'Keep open', onAction: keepOpen, onEscape: keepOpen,
+            cancelLabel: 'Close without saving', onCancel: () => { site.discard = true; closePlayground() },
+          })
           return false
         }
+      } finally {
+        clearTimeout(timer)
       }
       setSiteDialog(null)
     }
@@ -2436,7 +2455,7 @@ export default function App() {
     setStatus({ running: false, step: 0, message: '' })
     setBarMessage('')
     siteRef.current = null
-    if (handOver === true && site?.client) siteNotice('This site was opened in another tab. Your changes were saved.')
+    if (handOver === true && site?.client && !site.discard) siteNotice('This site was opened in another tab. Your changes were saved.')
     else window.requestAnimationFrame(() => launchButtonRef.current?.focus())
     site?.release()
     return true
