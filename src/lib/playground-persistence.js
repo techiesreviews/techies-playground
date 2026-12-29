@@ -129,7 +129,7 @@ export function requestPersistentStorage(storage) {
 
 // A normal launch never queues. Only the button in the other tab can start a wait.
 // The channel carries requests, never permission to mount. Only Web Locks grant that.
-export function requestSiteLock(name, { locks, signal, handOver, takeOver = false, timeoutMs = 10_000 }) {
+export function requestSiteLock(name, { locks, signal, handOver, onSaving, takeOver = false, timeoutMs = 10_000 }) {
   if (!locks) return { release() {} }
   const channel = new BroadcastChannel(name)
   const wait = new AbortController()
@@ -149,9 +149,12 @@ export function requestSiteLock(name, { locks, signal, handOver, takeOver = fals
       channel.onmessage = ({ data }) => {
         if (data?.requestId !== requestId || wait.signal.aborted) return
         if (data.type === 'failed') wait.abort('failed')
-        if (data.type === 'ready') channel.postMessage({ type: 'confirm', requestId, expires })
+        if (data.type === 'ready') {
+          clearTimeout(timer)
+          onSaving?.()
+          channel.postMessage({ type: 'confirm', requestId })
+        }
       }
-      channel.postMessage({ type: 'ask', requestId, expires })
     }
     const options = takeOver ? { signal: wait.signal } : { ifAvailable: true }
     const finished = locks.request(name, options, async lock => {
@@ -160,7 +163,7 @@ export function requestSiteLock(name, { locks, signal, handOver, takeOver = fals
       if (!lock) return resolve('busy')
       // Confirm the requester is still listening before closing a tab that was frozen.
       channel.onmessage = async ({ data }) => {
-        if (!handOver || data?.expires <= Date.now()) return
+        if (!handOver || (data?.type === 'ask' && data.expires <= Date.now())) return
         if (data?.type === 'ask') channel.postMessage({ type: 'ready', requestId: data.requestId })
         if (data?.type !== 'confirm') return
         try {
@@ -178,6 +181,8 @@ export function requestSiteLock(name, { locks, signal, handOver, takeOver = fals
       stopWaiting()
       channel.close()
     })
+    // Join the lock queue before the owner can start saving.
+    if (takeOver) channel.postMessage({ type: 'ask', requestId, expires })
   })
 }
 
