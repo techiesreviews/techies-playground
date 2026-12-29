@@ -41,7 +41,8 @@ file wins.
   `true`; otherwise the job is skipped, and a skipped run is not a green one.
 - The launcher goes out in two steps (`scripts/launcher-release.mjs`): first the page that is live
   now with the named files of both versions, then, after five clean minutes, the new page. The live
-  launcher is rebuilt from its own commit (`/release.json` names it) and must match the live files.
+  launcher is rebuilt from its own commit (`/release.json` names it) and must match the live files;
+  until it does, the Playground host is not deployed either.
   A failure after the new page went out puts the old page back by itself; the job then stays red.
   Before a release, note the live Worker version of `playground` and `playground-wp`: these are the
   way back by hand.

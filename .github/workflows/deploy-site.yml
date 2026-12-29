@@ -194,8 +194,9 @@ jobs:
 
   playground-host:
     name: Deploy Playground host
-    # Nothing goes live unless the tests and the security checks passed.
-    needs: [settings, test, security, playground-build]
+    # Nothing goes live unless the tests and the security checks passed, and the live launcher
+    # could be rebuilt: without that the launcher job cannot start, and only the host would change.
+    needs: [settings, test, security, playground-build, launcher-build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

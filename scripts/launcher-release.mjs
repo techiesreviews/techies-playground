@@ -65,7 +65,7 @@ export async function useRelease({ from, to }) {
 
 // The live site only says which commit to rebuild. It must be one of ours, from before this one.
 export async function findLiveCommit({ url, fallback = '', fetcher = fetch, isAncestor }) {
-  const response = await fetcher(new URL(RELEASE_FILE, url).href, { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
+  const response = await fetcher(new URL(RELEASE_FILE, url).href, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(15_000) })
   if (!response.ok) throw new Error(`${RELEASE_FILE} answered ${response.status}.`)
   // Launchers from before this file answer with their page: use the commit before this push.
   const commit = response.headers.get('content-type')?.includes('json') ? (await response.json()).commit : fallback
@@ -92,7 +92,7 @@ export async function checkSite({
   const problemWith = async ([name, contents]) => {
     try {
       const address = new URL(name === 'index.html' ? '' : name.split('/').map(encodeURIComponent).join('/'), url)
-      const response = await fetcher(address.href, { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
+      const response = await fetcher(address.href, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(15_000) })
       const body = Buffer.from(await response.arrayBuffer())
       if (response.status !== 200) return `${name} answered ${response.status}`
       const type = response.headers.get('content-type') ?? 'no type'

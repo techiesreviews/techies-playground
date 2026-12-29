@@ -23,18 +23,19 @@ Every page that is served during a release finds its script and style file on ev
 
 ## Implementation or prototype
 
-`deploy-site.yml` and `scripts/launcher-release.mjs`. The live launcher is rebuilt from its own commit and must match the live files. Step one deploys the live page with the named files of both versions. After five clean minutes step two deploys the new page. A failed check after step two puts the old page back. A failure before it leaves the old page. The site gets one extra file, `/release.json`, with the commit.
+`deploy-site.yml` and `scripts/launcher-release.mjs`. The live launcher is rebuilt from its own commit and must match the live files. Nothing changes before that match, also not the Playground host. Step one deploys the live page with the named files of both versions. After five clean minutes step two deploys the new page. A failed check after step two puts the old page back. A failure before it leaves the old page. The checks refuse redirects. The site gets one extra file, `/release.json`, with the commit.
 
 ## Tests and evidence
 
 | Environment | Procedure/command | Expected | Actual | Evidence |
 | --- | --- | --- | --- | --- |
-| Local, made-up files | `node --test scripts/launcher-release.test.mjs scripts/deploy-workflow.test.mjs` | Pass; new workflow tests fail on the old workflow | 22 passed; 4 failed on the old workflow | This change |
+| Local, made-up files | `node --test scripts/launcher-release.test.mjs scripts/deploy-workflow.test.mjs` | Pass; new workflow tests fail on the old workflow | 24 passed; the new workflow tests failed before their change. Includes every step failing in turn, and deploys without a key: the old page stays live | This change |
+| Local, live site read only | Rebuild live commit `1a73fac` with `npm ci` and the production build, then `scripts/launcher-release.mjs check` against <https://play.techies.tools> | Same files | All 8 files the same, 3 clean rounds, no differences | 2026-12-29 12:00 |
 | GitHub and the preview | A push to `dev` | Both steps, all checks clean | Not run yet | Pending |
 
 ## Result
 
-Pending the first preview run. Not proven yet: that a rebuild of the live commit gives the same files. If it does not, the release stops before it changes anything.
+Pending the first preview run. A rebuild of the live commit gave the same files on one computer. Not proven yet: that GitHub's computers give them too. If they do not, the release stops before it changes anything.
 
 ## Follow-ups and open questions
 

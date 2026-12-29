@@ -104,6 +104,11 @@ test('the check compares contents, status and only the files asked for', async (
   await check(bridge, site(() => changed), { only: ['index.html'] })
   await assert.rejects(check(bridge, async () => new Response('', { status: 404 })), /answered 404/)
   await assert.rejects(check(bridge, async () => { throw new Error('offline') }), /offline/)
+  // Followed, this redirect would end at the right contents.
+  const redirected = async (url, options) => options.redirect === 'manual'
+    ? new Response(null, { status: 302, headers: { location: 'https://elsewhere.test/' } })
+    : site(() => bridge)(url)
+  await assert.rejects(check(bridge, redirected), /answered 302/)
   await assert.rejects(check(bridge, site(() => bridge), { only: ['gone.js'] }), /gone\.js is not in/)
 })
 
@@ -131,4 +136,7 @@ test('the live version is one of our own earlier commits, or the release stops',
   await assert.rejects(find(answer('<!doctype html>', 'text/html'), { fallback: '' }), /no commit/)
   await assert.rejects(find(answer('<!doctype html>', 'text/html'), { fallback: '0'.repeat(40) }), /no commit/)
   await assert.rejects(find(answer('busy', 'text/plain', 503), { fallback: OLD }), /answered 503/)
+  await assert.rejects(find(async (url, options) => options.redirect === 'manual'
+    ? new Response(null, { status: 301, headers: { location: 'https://elsewhere.test/' } })
+    : Response.json({ commit: OLD })), /answered 301/)
 })
