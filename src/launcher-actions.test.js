@@ -42,7 +42,7 @@ function tab(localStorage, locks, actualLaunch = false) {
   const scope = {
     ...savedRecipes, ...recipes, localStorage,
     recipe: state.recipe, recipeEditRef: { current: 0 }, recipeSessionRef: { current: { entry: { id: '' } } },
-    recipeLibraryRef: { current: library },
+    recipeLibraryRef: { current: library }, draftIdRef: { current: 0 }, clientRef: { current: null },
     launchIdRef: { current: 0 }, launchAbortRef: { current: null },
     updateSavedRecipes: (store, update) => savedRecipes.updateSavedRecipes(store, update, locks),
     setRecipe: (next) => { scope.recipe = state.recipe = typeof next === 'function' ? next(state.recipe) : next },
@@ -102,6 +102,20 @@ function tab(localStorage, locks, actualLaunch = false) {
     return result
   }
   return {
+    uploadQueue(afterFirst) {
+      const target = source.match(/}, (\(\) => \(\{ launch: launchIdRef.current, .*?\}\))\)/)[1]
+      const getTarget = Function(...Object.keys(scope), 'return ' + target)(...Object.values(scope))
+      const upload = handler('importDroppedPackages', {
+        ...scope, showPlayground: false, selectUploadedPlugin, detectPackageType: async () => 'plugin',
+        getPlugin: async () => null, savePlugin() {}, setPluginRecency() {}, setUploadMessage() {}, setLiveUpload() {},
+        listPlugins: async () => [], listThemes: async () => [], setThemes() {}, setPlugins() {},
+        installLiveUploads: async () => ({ failures: [], problems: [] }),
+      })
+      return createPackageUploadQueue(() => async (files, current) => {
+        await upload(files, current, null)
+        if (files[0].name === 'first.zip') await afterFirst()
+      }, error => { throw error }, getTarget)
+    },
     state, window, save: (...args) => run('saveRecipeToLibrary', ...args),
     remove: (id) => run('removeSavedRecipe', id, state.records.find((record) => record.id === id)),
     edit: (record) => run('editSavedRecipe', record), update: (patch) => run('updateRecipe', patch),
@@ -854,6 +868,26 @@ test('PG-01: failed save and removal preserve storage, and their queues allow re
   assert.equal(a.state.editingSavedId, '')
   assert.equal(a.state.activeSavedId, '')
 })
+
+test('saving the draft between queued ZIPs keeps both plugins selected', async () => {
+  const a = tab(storage())
+  const enqueue = a.uploadQueue(a.saveCurrent)
+  enqueue([{ name: 'first.zip' }])
+  await enqueue([{ name: 'second.zip' }])
+  assert.deepEqual(a.state.records[0].recipe.plugins, ['first'])
+  assert.deepEqual(a.state.recipe.plugins, ['first', 'second'])
+})
+
+for (const action of ['choose', 'edit', 'importRecipe', 'start']) {
+  test(`${action} keeps a queued ZIP out of the next draft`, async () => {
+    const a = tab(storage())
+    await a.save({ name: 'Other' })
+    const enqueue = a.uploadQueue(() => a[action](action === 'importRecipe' ? { name: 'Imported' } : a.state.records[0]))
+    enqueue([{ name: 'first.zip' }])
+    await enqueue([{ name: 'second.zip' }])
+    assert.deepEqual(a.state.recipe.plugins, [])
+  })
+}
 
 for (const type of ['plugin', 'theme']) {
   test(`PG-02: ${type} picker imports valid ZIPs after invalid files and resets for retry`, async () => {

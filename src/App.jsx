@@ -1388,13 +1388,14 @@ export default function App() {
     const client = status.step === 4 ? clientRef.current : null
     return (files, isCurrent) => importDroppedPackages(files, isCurrent, client)
   }
+  const draftIdRef = useRef(0)
   const uploadQueueRef = useRef(null)
   uploadQueueRef.current ??= createPackageUploadQueue(() => importDroppedPackagesRef.current(), (caught) => {
     if (caught?.name === 'AbortError') return
     const message = 'The upload was saved, but could not be applied to the open site. Start the setup again to retry.'
     setLiveUpload({ state: 'failed', message })
     setError(message)
-  }, () => ({ launch: launchIdRef.current, client: clientRef.current, draft: recipeSessionRef.current }))
+  }, () => ({ launch: launchIdRef.current, client: clientRef.current, draft: draftIdRef.current }))
   useEffect(() => registerPackageDrop(window, {
     onActive: setIsDraggingPackages,
     onFiles: uploadQueueRef.current,
@@ -2020,6 +2021,7 @@ export default function App() {
       const warning = externalSetupMessage(imported)
       if (warning && !window.confirm(`${warning}\n\nImport this recipe?`)) return
       recipeEditRef.current += 1
+      draftIdRef.current += 1
       recipeSessionRef.current = { entry: { id: '' } }
       setEditingSavedId('')
       setActiveSavedId('')
@@ -2041,6 +2043,7 @@ export default function App() {
       const resolved = await recipeLibraryRef.current.resolve(record)
       applySavedRecipes(resolved.records)
       if (recipeEditRef.current !== request || launchIdRef.current !== launchId || !resolved.record) return null
+      draftIdRef.current += 1
       recipeSessionRef.current = editing
         ? { entry: recipeLibraryRef.current.identity(resolved.record) }
         : { entry: { id: '' }, openedVersion: JSON.stringify(resolved.record) }
@@ -2208,6 +2211,7 @@ export default function App() {
 
   function chooseSpinup(record) {
     recipeEditRef.current += 1
+    draftIdRef.current += 1
     recipeSessionRef.current = { entry: { id: '' } }
     setRecipe(validateRecipe(record.recipe))
     setActiveSavedId('')
