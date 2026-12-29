@@ -30,6 +30,8 @@ A command-line WordPress boot cannot exercise the launcher's tabs. The [browser 
 | replaceRecipe | Cancel kept the first recipe and the draft, confirming replaced one recipe |
 | vaultReset | The reset waited for the other tab and reported success once |
 
+Four other checks were removed later. The [full recipe names record](2026-12-29-full-recipe-names.md) says why.
+
 ## Result and documentation
 
 See the [later run of all five checks](2026-12-29-full-recipe-names.md). Kept the harness and added its commands to [testing](../testing.md). The five checks above ran in Chromium against a real WordPress 7.2.

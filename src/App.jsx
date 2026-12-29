@@ -155,7 +155,8 @@ const CHANGELOG_ENTRIES = [
     changes: [
       'ZIPs stay in this browser if you switch sites or recipes during an upload.',
       'Different recipe names keep separate recipes and saved sites in any alphabet.',
-      'If another Playground tab holds the vault open, the reset waits until you close that tab.',
+      'A name with accents opens the same saved site, however your computer stores the accents.',
+      'If another Playground tab holds the vault open, the reset waits until you close that tab. You can cancel adding a key meanwhile.',
       'Cancel to keep your draft open and save it under another name.',
       'If another tab changes the recipe before you replace it, Playground asks again.',
     ],
