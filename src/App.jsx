@@ -28,7 +28,7 @@ import { installTheme, zipWpContent } from '@wp-playground/blueprints'
 import { createPackageUploadQueue, detectPackageType, liveUploadOutcome, registerPackageDrop, uploadControlLabel } from './lib/package-upload'
 import { installUploadedPlugin, uploadedPluginLicenses } from './lib/uploaded-plugins'
 import { buildPreviewPlugin, createLauncherScope, hostPreviewSession, previewSessionAlive } from './lib/playground-preview'
-import { PLAYGROUND_ORIGIN, PLAYGROUND_READY_TIMEOUT_MS, PLAYGROUND_REMOTE_URL, checkSavedSite, startPlaygroundWithin } from './lib/playground-host'
+import { PLAYGROUND_ORIGIN, PLAYGROUND_READY_TIMEOUT_MS, PLAYGROUND_REMOTE_URL, checkSavedSite, startPlaygroundWithin, untilAborted } from './lib/playground-host'
 import {
   DEFAULT_RECIPE,
   buildPlaygroundBlueprint,
@@ -156,6 +156,7 @@ const CHANGELOG_ENTRIES = [
     summary: 'If your saved site is open in another tab, you can ask to open it here instead.',
     changes: [
       'Close all older Playground tabs before you use the new version.',
+      'You can add ZIPs to a new site even if you closed the last site during installation.',
       'If the saved files are gone, you can start again from the recipe in Past spin-ups.',
       'Playground waits for the first tab to save your changes. If saving fails, the site stays open there.',
     ],
@@ -1893,15 +1894,18 @@ export default function App() {
     if (!inOpenSite) setError(failures.join(' '))
     if (!inOpenSite) setUploadMessage(`${summary}${failures.length ? ` ${failures.join(' ')}` : ''}`)
     try {
-      const { failures: installFailures, problems } = await installLiveUploads(uploadedPlugins, uploadClient, isCurrent)
-      if (!isCurrent()) return reportLocalSave()
+      // Local writes stay in order. Only the wait for WordPress ends with the launch.
+      const signal = uploadClient && launchAbortRef.current.signal
+      const installing = installLiveUploads(uploadedPlugins, uploadClient, isCurrent)
+      const { failures: installFailures, problems } = await (signal ? untilAborted(installing, signal) : installing)
+      if (!isCurrent()) return
       if (inOpenSite) {
         failures.push(...installFailures)
         const messages = [...failures, ...problems]
         setLiveUpload({ state: liveUploadOutcome({ failures, problems, hasClient: Boolean(uploadClient), pluginCount }), message: messages.length ? messages.join(' ') : `${summary}${!uploadClient ? ' Packages pending until next launch.' : themeCount ? ' Theme pending until next launch.' : ''}` })
       }
     } catch (caught) {
-      if (!isCurrent()) return reportLocalSave()
+      if (!isCurrent()) return
       throw caught
     }
   }
@@ -2387,6 +2391,7 @@ export default function App() {
     if (site) site.closing = true
     const client = clientRef.current
     clientRef.current = null
+    setLiveUpload({ state: 'idle', message: '' })
     launchIdRef.current += 1
     unlockResolveRef.current?.('closed')
     unlockResolveRef.current = null

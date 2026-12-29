@@ -102,3 +102,13 @@ export async function checkSavedSite(id, signal) {
     frame.remove()
   }
 }
+
+// A PHP run that never answers must not keep a closed launch waiting.
+export function untilAborted(promise, signal) {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason ?? new DOMException('The launch was closed.', 'AbortError'))
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}

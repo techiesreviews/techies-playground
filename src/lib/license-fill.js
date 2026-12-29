@@ -1,3 +1,4 @@
+import { untilAborted } from './playground-host.js'
 import { readMarkerLine } from './output-marker.js'
 
 // Saved license keys go into Freemius-based plugins by themselves after a launch. The
@@ -176,16 +177,6 @@ export function licenseFillLabel({ status, message }) {
   if (status === 'rejected') return { tone: 'warn', text: message ? `Filled in. Freemius said: ${message}` : 'Filled in. Freemius refused the key.' }
   if (status === 'not-freemius') return { tone: 'muted', text: 'Not filled in: enter it in WordPress' }
   return { tone: 'warn', text: `Not filled in: ${message || 'WordPress did not answer.'}` }
-}
-
-// A PHP run that never answers must not keep a closed launch waiting.
-function untilAborted(promise, signal) {
-  return new Promise((resolve, reject) => {
-    const abort = () => reject(signal.reason ?? new DOMException('The launch was closed.', 'AbortError'))
-    if (signal.aborted) return abort()
-    signal.addEventListener('abort', abort, { once: true })
-    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
-  })
 }
 
 // Decrypts the saved keys of the launched plugins and lets each plugin's own Freemius SDK

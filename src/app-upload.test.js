@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
 import { createPackageUploadQueue, detectPackageType, liveUploadOutcome, uploadControlLabel } from './lib/package-upload.js'
 import { installUploadedPlugin } from './lib/uploaded-plugins.js'
+import { untilAborted } from './lib/playground-host.js'
 import { licenseListUnavailable } from './lib/license-list.js'
 
 const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
@@ -69,7 +70,7 @@ test('a post-install navigation problem keeps the upload headline accurate and p
   const results = []
   const client = { goTo: async () => { throw new Error('navigation failed') } }
   const context = {
-    status: { step: 4 }, showPlayground: true,
+    status: { step: 4 }, showPlayground: true, untilAborted, launchAbortRef: { current: new AbortController() },
     recipeEditRef: { current: 0 },
     clientRef: { current: client }, launchIdRef: { current: 1 },
     setLiveUpload: (value) => uploads.push(value),
@@ -230,4 +231,45 @@ test('switching during the first ZIP refreshes both saved plugins without changi
   assert.equal(uploadControlLabel(upload.state), 'Saved in browser')
   assert.equal(message, 'ZIPs saved in this browser only. The site or recipe changed.')
   assert.equal(upload.message, 'Not added here. The site or recipe changed.')
+})
+
+test('closing a launch releases the ZIP queue after local storage and ignores the late installation', async () => {
+  const started = Promise.withResolvers()
+  const pending = Promise.withResolvers()
+  const saved = [], messages = [], errors = []
+  const launchAbortRef = { current: new AbortController() }
+  let target = { launch: 1, client: {} }
+  const context = {
+    launchAbortRef, untilAborted, showPlayground: true, recipeEditRef: { current: 0 },
+    setLiveUpload: value => messages.push(value.state), setUploadMessage: value => messages.push(value),
+    detectPackageType: async () => 'plugin', normalizePluginId: name => name, getPlugin: async () => null,
+    savePlugin: async record => saved.push(record.id), pluginLabelFromFilename: name => name, extractVersionHint: () => '',
+    setActiveSavedId() {}, setActiveSpinupId() {}, setPluginRecency() {}, setRecipe() {}, setError() {},
+    listPlugins: async () => [], listThemes: async () => [], setPlugins() {}, setThemes() {}, liveUploadOutcome,
+    installLiveUploads: async ([plugin]) => {
+      if (plugin.id === 'first.zip') { started.resolve(); return pending.promise }
+      return { failures: [], problems: [] }
+    },
+  }
+  const upload = appFunction('importDroppedPackages', context)
+  const enqueue = createPackageUploadQueue(() => {
+    const client = target.client
+    return (files, current) => upload(files, current, client)
+  }, error => errors.push(error), () => target)
+  enqueue([{ name: 'first.zip' }])
+  await started.promise
+  assert.deepEqual(saved, ['first.zip'])
+  launchAbortRef.current.abort()
+  launchAbortRef.current = new AbortController()
+  target = { launch: 2, client: {} }
+  const next = enqueue([{ name: 'second.zip' }])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(saved, ['first.zip', 'second.zip'])
+  await next
+  assert.equal(messages.at(-1), 'complete')
+  const before = [...messages]
+  pending.reject(new Error('Closed frame'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(messages, before)
+  assert.deepEqual(errors, [])
 })
