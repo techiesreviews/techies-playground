@@ -454,7 +454,7 @@ async function sharedSite(page) {
   assert.equal(await page.getByText(opened).count(), 0)
   await shots(page, 'save-failed')
   await shots(other, 'other-save-failed')
-  await button(page, 'OK').click()
+  await button(page, 'Keep open').click()
 
   assert.equal((await edits(page, 'state_one'))[0], 'saved')
   await launch(other, button(other, 'Try again'))

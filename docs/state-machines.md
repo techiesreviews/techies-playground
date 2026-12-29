@@ -72,7 +72,8 @@ A Web Lock covers one site ID on one Playground host. The short lock on the list
 | Held in another tab | Only the other tab | This tab offers Open it here instead or Cancel. It has no running site. |
 | Asked to hand over | Only the current holder | The requesting tab waits up to ten seconds. Cancel or a timeout ends the wait. Try again makes a new request. |
 | Handing over | Only the holder, to finish work | Stop new work, finish the running request and wait for Playground to save and detach the files. If saving fails, keep the lock for another try. |
-| Save failed | Only the original holder | Keep its site and lock. Tell both tabs the save failed. The requester can try again or cancel. |
+| Save failed | Only the original holder | Keep its site and lock. Tell both tabs the save failed. The requester can try again or cancel. In the holder, Keep open and Escape leave the site running. Close without saving ends it. |
+| Save takes over 15 seconds | Only the original holder | Keep waiting and offer Close without saving. A save that finishes later still closes the site normally. |
 | Taken over | Only the new holder | The old tab closes the site and reports a confirmed save. The new tab reads the saved site only after the browser grants the lock. |
 | Holder gone | Nobody until the next grant | The browser releases the lock when the tab disappears. The next holder can open whatever reached storage. |
 
