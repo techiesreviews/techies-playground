@@ -38,6 +38,7 @@ async function serveRuntime(request, response) {
     assets.delete(pathname)
     throw error
   })
+  if (asset.status !== 200) assets.delete(pathname)
   response.writeHead(asset.status, { 'Content-Type': asset.type })
   const body = pathname === '/remote.html' ? withLauncherGuard(asset.body.toString(), [launcher]) : asset.body
   response.end(request.method === 'HEAD' ? undefined : body)
@@ -290,7 +291,17 @@ async function replaceRecipe(page) {
   await answer(page, /Site A.*Replace it/, true, upload)
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))[0].recipe.php === '8.5', SAVED_RECIPES_KEY)
   assert.equal((await stored(page, SAVED_RECIPES_KEY)).length, 1)
-  return 'Cancel kept the original and both drafts. Confirming the import replaced one recipe.'
+  for (const name of ['東京', '大阪']) {
+    await page.locator('#recipe-name').fill(name)
+    await save()
+    await button(page, 'Start ' + name).waitFor()
+  }
+  await page.reload()
+  const records = await stored(page, SAVED_RECIPES_KEY)
+  assert.deepEqual(records.map(row => row.recipe.name), ['大阪', '東京', 'Site A'])
+  assert.equal(new Set(records.map(row => row.id)).size, 3)
+  for (const name of ['東京', '大阪']) await button(page, 'Start ' + name).waitFor()
+  return 'Cancel kept both drafts. Confirming replaced Site A. 東京 and 大阪 survived a reload.'
 }
 
 async function vaultReset(page) {
@@ -316,6 +327,7 @@ async function vaultReset(page) {
   await page.getByText('The reset will finish when you close the other Playground tabs.').waitFor()
   await other.close()
   await page.getByText('Vault reset complete.', { exact: true }).waitFor()
+  await button(page, 'Create encrypted vault').waitFor()
   const events = await page.evaluate(() => window.resetEvents.filter(event => event !== 'idle'))
   assert.deepEqual(events, ['pending', 'blocked', 'success'])
   assert.deepEqual(await page.evaluate(() => window.stateCheck.vault.listLicenseMetadata()), [])
