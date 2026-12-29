@@ -172,6 +172,7 @@ async function nextSite(page, action) {
   await page.locator('#recipe-name').fill('Site A')
   await launch(page)
   await interrupt(page, action)
+  if (action === 'upload') await page.getByText('ZIPs saved in this browser only. The site or recipe changed.', { exact: true }).waitFor()
   await launch(page, button(page, 'Start Site B'))
   assert.equal((await stored(page, draft)).name, 'Site B')
 }

@@ -898,7 +898,7 @@ for (const type of ['plugin', 'theme']) {
     const scope = {
       ...recipes, detectPackageType, selectUploadedPlugin, markPluginSelected,
       recipeEditRef: { current: 0 },
-      status: { step: 0 }, showPlayground: false, launchIdRef: { current: 1 },
+      status: { step: 0 }, showPlayground: false, launchIdRef: { current: 1 }, launchAbortRef: { current: null },
       setActiveSpinupId() {}, setUploadMessage() {},
       installLiveUploads: async () => ({ failures: [], problems: [] }),
       [type === 'theme' ? 'listPlugins' : 'listThemes']: async () => [],
