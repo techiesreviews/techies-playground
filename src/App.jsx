@@ -1843,9 +1843,9 @@ export default function App() {
     const summary = `Uploaded ${pluginCount} plugin${pluginCount === 1 ? '' : 's'} and ${themeCount} theme${themeCount === 1 ? '' : 's'} to this browser.`
     function reportLocalSave() {
       const saved = pluginCount + themeCount > 0
-      const message = [saved && 'ZIPs saved in this browser only. The site or recipe changed.', ...failures].filter(Boolean).join(' ')
-      setUploadMessage(message)
-      setLiveUpload({ state: saved ? 'local' : 'failed', message })
+      const report = text => [saved && text, ...failures].filter(Boolean).join(' ')
+      setUploadMessage(report('ZIPs saved in this browser only. The site or recipe changed.'))
+      setLiveUpload({ state: saved ? 'local' : 'failed', message: report('Not added here. The site or recipe changed.') })
     }
     if (!isCurrent()) return reportLocalSave()
     if (!inOpenSite) setError(failures.join(' '))

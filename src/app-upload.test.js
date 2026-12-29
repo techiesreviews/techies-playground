@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
-import { createPackageUploadQueue, detectPackageType, liveUploadOutcome } from './lib/package-upload.js'
+import { createPackageUploadQueue, detectPackageType, liveUploadOutcome, uploadControlLabel } from './lib/package-upload.js'
 import { installUploadedPlugin } from './lib/uploaded-plugins.js'
 import { licenseListUnavailable } from './lib/license-list.js'
 
@@ -207,4 +207,27 @@ test('TOOLS-438: open-site plugin install uses freshly updated licenseStorageRef
   assert.equal(fillRequests[0].packages[0].vaultId, 'plugin:example')
   assert.equal(outcome.failures.length, 0)
   assert.equal(outcome.problems.length, 0)
+})
+
+test('switching during the first ZIP refreshes both saved plugins without changing the new draft', async () => {
+  const saved = []
+  let rows, message, upload, selections = 0
+  const run = appFunction('importDroppedPackages', {
+    showPlayground: true, setError() {}, detectPackageType: async () => 'plugin',
+    normalizePluginId: name => name.split('.')[0], getPlugin: async () => null,
+    pluginLabelFromFilename: name => name, extractVersionHint: () => '',
+    savePlugin: async row => saved.push(row.id), listPlugins: async () => [...saved],
+    setPlugins: list => { rows = list }, listThemes: async () => [], setThemes() {},
+    setUploadMessage: value => { message = value }, setLiveUpload: value => { upload = value },
+    setActiveSavedId() {}, setActiveSpinupId() {}, setPluginRecency() {}, recipeEditRef: { current: 0 },
+    setRecipe: () => { selections++ },
+  })
+  await run([{ name: 'one.zip' }, { name: 'two.zip' }], () => saved.length === 0, {})
+  assert.deepEqual(saved, ['one', 'two'])
+  assert.deepEqual(rows, saved)
+  assert.equal(selections, 0)
+  assert.equal(upload.state, 'local')
+  assert.equal(uploadControlLabel(upload.state), 'Saved in browser')
+  assert.equal(message, 'ZIPs saved in this browser only. The site or recipe changed.')
+  assert.equal(upload.message, 'Not added here. The site or recipe changed.')
 })
