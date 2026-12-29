@@ -744,7 +744,7 @@ export function AddKeyForm({ plugin, kind = 'plugin', keyRecords, onSaved, onSav
       <p role="status" className="text-base/7 text-neutral-600 sm:text-sm/6">
         {reset === 'blocked' ? 'The reset will finish when you close the other Playground tabs.' : 'Resetting the vault…'}
       </p>
-      <button ref={cancelResetRef} type="button" onClick={onCancel} className="relative rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50">Cancel</button>
+      <button ref={cancelResetRef} type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3 py-2 text-sm/5 font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">Cancel</button>
     </div>
   )
   if (saveFailure) return (

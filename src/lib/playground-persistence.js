@@ -54,22 +54,11 @@ function siteFor(recipe, ids, owners, openEarlier) {
     if (owner === identity) return id
   }
   const base = persistedSiteId(recipe)
-  const isEarlier = (id) => ids.has(id) && !owners.has(id)
-  let earlier = isEarlier(base) ? base : undefined
-  if (!earlier) {
-    // Unicode can spell one name in two ways. Earlier versions could give each its own
-    // folder, so look for the other spelling only when this one has no folder.
-    for (const [id, owner] of owners) {
-      if (owner.normalize('NFC') === identity.normalize('NFC')) return id
-    }
-    earlier = ['NFC', 'NFD'].map((form) => persistedSiteId({ ...recipe, name: recipe.name.normalize(form) })).find(isEarlier)
-  }
-  if (earlier) {
-    if (/^[a-zA-Z0-9 -]+$/.test(recipe.name)) return earlier
+  if (!owners.has(base)) {
+    if (!ids.has(base) || /^[a-zA-Z0-9 -]+$/.test(recipe.name)) return base
     if (openEarlier === undefined) return null
-    if (openEarlier) return earlier
+    if (openEarlier) return base
   }
-  if (!ids.has(base) && !owners.has(base)) return base
 
   // The code keeps the path short. The owner check decides whether it is available.
   let hash = 0

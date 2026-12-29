@@ -249,6 +249,7 @@ test('Cancel and Escape close Add key while a reset waits for another tab', asyn
     form.reset('blocked')
     const tree = await form.settle()
     assert.equal(form.focused(), 'Cancel', 'Escape only works while focus is inside')
+    assert.match(form.nodes(tree, 'button')[0].props.className, /\bmin-h-11\b/)
     assert.equal(form.cancelled(), false)
     close(form, tree)
     assert.equal(form.cancelled(), true)
