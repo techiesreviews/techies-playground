@@ -283,3 +283,9 @@ For theme Add and Replace, keep one tab open while another changes its saved rec
 Start Add and Replace with the vault locked. Save a competing value in a second tab, then unlock and save inline. Check that the warning remains and only the other tab's value was saved. Open both forms with Enter and verify focus reaches the key field after verification. Repeat the unlock through Licenses and check focus stays inside the dialog.
 
 For Add and Replace, simulate unavailable storage on write and subsequent reads. Cover inline unlock and already unlocked sessions. Check the warning stays visible and the value is cleared. Change the record before a shared unlock. Confirm closing the stale form leaves focus in Licenses. With Licenses closed, Cancel returns focus to the theme button.
+
+### Saved sites and recipes in Chromium
+
+Run `node scripts/state-browser-check.mjs --list` for check names. Use `--prepare` to validate the plugin fixture and build the local test launcher without starting a browser. With the shared browser slot, run `node scripts/state-browser-check.mjs` for all nine checks or append one name. Each check starts with empty browser storage. Checks run one at a time and print what passed or failed.
+
+The script uses local ports 4173 and 8787. It reads runtime assets from the preview host and serves them locally. It keeps WordPress files, test licenses and recipes in disposable browser contexts. Only the test build in `.scratch/state-launcher` exposes the client and vault to the checks. See the [preparation record](changes/2026-12-29-state-browser-checks.md).

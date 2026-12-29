@@ -1,0 +1,448 @@
+// Run from the repository root. --list prints the names accepted on the command line.
+// Each check gets empty browser storage. Only tabs inside the same check share it.
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js'
+import { chromium } from 'playwright'
+import { build, preview } from 'vite'
+import { detectPackageType } from '../src/lib/package-upload.js'
+import { DEFAULT_RECIPE } from '../src/lib/recipe.js'
+import { persistedSiteId, persistedSitesKey } from '../src/lib/playground-persistence.js'
+import { SAVED_RECIPES_KEY } from '../src/lib/saved-recipes.js'
+import { SPINUP_HISTORY_KEY } from '../src/lib/spinup-history.js'
+
+const launcher = 'http://127.0.0.1:4173'
+const host = 'http://127.0.0.1:8787'
+const sites = persistedSitesKey(host)
+const draft = 'private-playground-launcher:draft'
+const recipe = { ...DEFAULT_RECIPE, wordpress: '7.2', networking: false, name: 'Site A' }
+const marker = '/wordpress/wp-content/state-marker.txt'
+const output = '.scratch/state-launcher'
+
+// Serve the runtime on a separate local origin. Only fetch public files, with no
+// browser headers, query strings, site requests or uploads sent to the asset host.
+async function serveRuntime(request, response) {
+  const { pathname } = new URL(request.url, host)
+  response.setHeader('Access-Control-Allow-Origin', launcher)
+  if (pathname === '/state-storage.html') {
+    response.setHeader('Content-Type', 'text/html')
+    return response.end('<!doctype html><title>Storage check</title>')
+  }
+  if (!['GET', 'HEAD'].includes(request.method) || /^\/(scope:|cors-proxy|proxy|\/)/i.test(pathname)) {
+    return response.writeHead(403).end()
+  }
+  const asset = await fetch('https://preview-wp.techies.tools' + pathname, {
+    method: request.method, redirect: 'error', signal: AbortSignal.timeout(90000),
+  })
+  response.writeHead(asset.status, { 'Content-Type': asset.headers.get('content-type') || 'application/octet-stream' })
+  if (asset.body) await pipeline(Readable.fromWeb(asset.body), response)
+  else response.end()
+}
+
+// Keep the test handles out of dist and the shipped launcher. The app still starts
+// Playground, mounts the directory, runs the blueprint and owns the client.
+async function prepare() {
+  const sample = await plugin('state-first')
+  assert.equal(await detectPackageType(new File([new Uint8Array(sample.bytes)], sample.name)), 'plugin')
+  process.env.VITE_PLAYGROUND_ORIGIN = host
+  await build({
+    logLevel: 'error',
+    build: { outDir: output },
+    plugins: [{
+      name: 'state-check-handles',
+      enforce: 'pre',
+      transform(source, id) {
+        if (!id.endsWith('/src/App.jsx')) return
+        const ref = 'const clientRef = useRef(null)'
+        assert.ok(source.includes(ref), 'Could not find the Playground client reference')
+        return "import * as checkVault from './lib/license-vault.js'\n" +
+          source.replace(ref, ref + '\n  window.stateCheck = { clientRef, vault: checkVault }')
+      },
+    }],
+  })
+}
+
+async function tab(context, name = recipe.name) {
+  const page = await context.newPage()
+  await page.addInitScript(({ launcher, draft, initial }) => {
+    if (location.origin === launcher && !sessionStorage.seeded) {
+      localStorage.setItem(draft, JSON.stringify(initial))
+      sessionStorage.seeded = 'yes'
+    }
+  }, { launcher, draft, initial: { ...recipe, name } })
+  await page.goto(launcher)
+  await page.locator('#recipe-name').waitFor()
+  return page
+}
+
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+const stored = (page, key) => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)
+const historyTab = page => page.getByRole('tab', { name: /^Past spin-ups/ }).click()
+const snapshot = page => page.locator('[title="Export snapshot"]')
+
+async function launch(page, start = page.locator('form button[type=submit]').filter({ hasText: 'Launch' })) {
+  const previous = await page.evaluate(key => localStorage.getItem(key), SPINUP_HISTORY_KEY)
+  await start.click()
+  const error = page.getByRole('alert').filter({ visible: true }).first()
+  await snapshot(page).or(error).first().waitFor({ timeout: 180000 })
+  if (await error.isVisible()) throw new Error(await error.innerText())
+  await page.waitForFunction(([key, before]) => localStorage.getItem(key) !== before, [SPINUP_HISTORY_KEY, previous])
+}
+
+async function closeSite(page) {
+  await button(page, 'Close Playground').click()
+  await button(page, 'Close Playground').waitFor({ state: 'hidden' })
+}
+
+async function plugin(name) {
+  const writer = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false })
+  await writer.add(name + '/' + name + '.php', new TextReader('<?php\n/*\nPlugin Name: ' + name + '\n*/\n'))
+  return { name: name + '.zip', bytes: [...await writer.close()] }
+}
+
+async function drop(page, ...files) {
+  await page.evaluate(files => {
+    for (const { name, bytes } of files) {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.items.add(new File([new Uint8Array(bytes)], name, { type: 'application/zip' }))
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        window.dispatchEvent(new DragEvent(type, { dataTransfer, cancelable: true }))
+      }
+    }
+  }, files)
+}
+
+// Click Close immediately after the real PHP request leaves the launcher. Never
+// hold or resolve the promise here. The runtime decides what happens on teardown.
+async function interrupt(page, action) {
+  await page.evaluate(action => {
+    const ref = window.stateCheck.clientRef
+    const client = ref.current
+    ref.current = new Proxy(client, {
+      get(target, key) {
+        if (key !== 'run') return target[key]
+        return options => {
+          const pending = target.run(options)
+          const match = action === 'export' ? options.code.includes('function zipDir(') : options.code.includes('activate_plugin($file)')
+          if (match && !window.interrupted) {
+            window.interrupted = action
+            document.querySelector('[aria-label="Close Playground"]').click()
+          }
+          return pending
+        }
+      },
+    })
+  }, action)
+  if (action === 'export') await snapshot(page).click()
+  else {
+    const first = await plugin('state-first')
+    if (action === 'switch') await drop(page, first, await plugin('state-second'))
+    else await drop(page, first)
+  }
+  await page.waitForFunction(action => window.interrupted === action, action)
+  await button(page, 'Close Playground').waitFor({ state: 'hidden' })
+}
+
+async function nextSite(page, action) {
+  // Save a clean recipe before either ZIP can become part of the current draft.
+  await page.locator('#recipe-name').fill('Site B')
+  await button(page, 'Save recipe').click()
+  await button(page, 'Start Site B').waitFor()
+  await page.locator('#recipe-name').fill('Site A')
+  await launch(page)
+  await interrupt(page, action)
+  await launch(page, button(page, 'Start Site B'))
+  assert.equal((await stored(page, draft)).name, 'Site B')
+}
+
+async function switchZips(page) {
+  await nextSite(page, 'switch')
+  const current = await stored(page, draft)
+  assert.deepEqual(current.plugins, [])
+  const installed = await page.evaluate(() => window.stateCheck.clientRef.current.listFiles('/wordpress/wp-content/plugins'))
+  assert.deepEqual(installed.filter(name => name.startsWith('state-')), [])
+  return 'Site B selected neither ZIP and its plugins directory contained neither plugin.'
+}
+
+async function closeUpload(page) {
+  await nextSite(page, 'upload')
+  await drop(page, await plugin('state-third'))
+  await page.waitForFunction(() => document.querySelector('[aria-label="WordPress Playground"]')?.textContent.includes('Added: Uploaded 1 plugin'))
+  assert.ok(await page.evaluate(() => window.stateCheck.clientRef.current.fileExists('/wordpress/wp-content/plugins/state-third/state-third.php')))
+  return 'Site B installed the new ZIP in the same page.'
+}
+
+async function closeExport(page) {
+  await nextSite(page, 'export')
+  assert.ok(await snapshot(page).isEnabled(), 'Export was disabled on Site B')
+  const [download] = await Promise.all([page.waitForEvent('download'), snapshot(page).click()])
+  assert.equal(download.suggestedFilename(), 'site-b-wp-content.zip')
+  assert.equal(await download.failure(), null)
+  const stream = await download.createReadStream()
+  const { value } = await stream[Symbol.asyncIterator]().next()
+  assert.equal(value.subarray(0, 4).toString('hex'), '504b0304')
+  stream.destroy()
+  return 'Site B downloaded a ZIP snapshot.'
+}
+
+async function writeMarker(page) {
+  await page.evaluate(path => window.stateCheck.clientRef.current.writeFile(path, 'first site'), marker)
+  assert.ok(await hasMarker(page))
+}
+const hasMarker = page => page.evaluate(path => window.stateCheck.clientRef.current.fileExists(path), marker)
+
+async function distinctSites(page) {
+  await page.locator('#recipe-name').fill('東京')
+  await launch(page)
+  await writeMarker(page)
+  const other = await tab(page.context(), '京都')
+  await launch(other)
+  const ids = await stored(page, sites)
+  assert.equal(new Set(ids).size, 2)
+  assert.equal(await hasMarker(other), false)
+  assert.equal(await hasMarker(page), true)
+  assert.deepEqual((await stored(page, SPINUP_HISTORY_KEY)).map(row => row.recipe.name).sort(), ['京都', '東京'])
+  return 'Two saved directories and history rows. Only the first tab had the marker.'
+}
+
+async function answer(page, pattern, accept, action) {
+  const [dialog] = await Promise.all([
+    page.waitForEvent('dialog').then(async dialog => {
+      const expected = pattern.test(dialog.message())
+      if (expected && accept) await dialog.accept()
+      else await dialog.dismiss()
+      return dialog
+    }),
+    action(),
+  ])
+  assert.match(dialog.message(), pattern)
+}
+
+async function earlierSite(page) {
+  await page.locator('#recipe-name').fill('東京')
+  await launch(page)
+  await writeMarker(page)
+  await closeSite(page)
+  for (const open of [true, false]) {
+    // Older launchers recorded the directory but no owner.
+    await page.evaluate(key => localStorage.removeItem(key + ':owners'), sites)
+    await page.reload()
+    await historyTab(page)
+    const row = page.getByRole('button', { name: /東京.*Launch to choose whether to open it/ })
+    await row.click()
+    await answer(page, /Open the earlier saved site/, open, () => launch(page))
+    assert.equal(await hasMarker(page), open)
+    await closeSite(page)
+  }
+  const ids = await stored(page, sites)
+  assert.equal(ids.length, 2)
+  assert.equal(await directory(page, ids[0], 'read'), 'first site')
+  return 'History asked for a choice twice. Open restored the marker. Cancel kept both directories.'
+}
+
+async function replaceRecipe(page) {
+  await button(page, 'Save recipe').click()
+  await button(page, 'Start Site A').waitFor()
+  const original = await stored(page, SAVED_RECIPES_KEY)
+  await page.reload()
+  await page.locator('#php-version').selectOption('8.4')
+  const save = () => button(page, 'Save recipe').click()
+  const upload = () => page.locator('input[name=recipe]').setInputFiles({
+    name: 'site.recipe.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...recipe, php: '8.5' })),
+  })
+  for (const [action, php] of [[save, '8.4'], [upload, '8.5']]) {
+    await answer(page, /Site A.*Replace it/, false, action)
+    await page.getByText('Recipe not saved. Try another name.', { exact: true }).first().waitFor()
+    assert.deepEqual(await stored(page, SAVED_RECIPES_KEY), original)
+    assert.equal(await page.locator('#php-version').inputValue(), php)
+    assert.equal((await stored(page, draft)).php, php)
+  }
+  await answer(page, /Site A.*Replace it/, true, upload)
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key))[0].recipe.php === '8.5', SAVED_RECIPES_KEY)
+  assert.equal((await stored(page, SAVED_RECIPES_KEY)).length, 1)
+  return 'Cancel kept the original and both drafts. Confirming the import replaced one recipe.'
+}
+
+async function vaultReset(page) {
+  await page.evaluate(async () => {
+    const { vault } = window.stateCheck
+    const key = await vault.createLicenseVault(crypto.randomUUID())
+    await vault.addLicense(key, { name: 'Example', pluginId: 'demo', licenseKey: 'synthetic-only' })
+    window.resetEvents = []
+    vault.subscribeReset(() => window.resetEvents.push(vault.getResetState()))
+  })
+  const other = await tab(page.context())
+  await other.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('private-playground-license-vault')
+    request.onsuccess = () => {
+      window.heldDatabase = request.result
+      resolve()
+    }
+    request.onerror = () => reject(request.error)
+  }))
+  await launch(page)
+  await page.locator('[title="Licenses"]').click()
+  await answer(page, /Reset the encrypted vault/, true, () => button(page, 'Reset vault').click())
+  await page.getByText('The reset will finish when you close the other Playground tabs.').waitFor()
+  await other.close()
+  await page.getByText('Vault reset complete.', { exact: true }).waitFor()
+  const events = await page.evaluate(() => window.resetEvents.filter(event => event !== 'idle'))
+  assert.deepEqual(events, ['pending', 'blocked', 'success'])
+  assert.deepEqual(await page.evaluate(() => window.stateCheck.vault.listLicenseMetadata()), [])
+  return 'The vault waited for the other tab, reported success once and had no licenses left.'
+}
+
+// Inspect the same storage partition as the embedded Playground, even after Close
+// removes its frame. Only the disposable context for this check owns these files.
+async function directory(page, id, operation) {
+  const iframe = await page.evaluateHandle(url => {
+    const frame = document.createElement('iframe')
+    frame.src = url
+    document.body.append(frame)
+    return frame
+  }, host + '/state-storage.html')
+  try {
+    const frame = await iframe.contentFrame()
+    await frame.waitForURL(host + '/state-storage.html')
+    return await frame.evaluate(async ({ id, operation }) => {
+      const root = await navigator.storage.getDirectory()
+      const parent = await root.getDirectoryHandle('private-playground-launcher')
+      const folders = await parent.getDirectoryHandle('sites')
+      const site = await folders.getDirectoryHandle(id)
+      if (operation === 'remove') {
+        await site.getFileHandle('wp-load.php')
+        await folders.removeEntry(id, { recursive: true })
+        for await (const name of folders.keys()) if (name === id) throw new Error('Site directory still exists')
+        return
+      }
+      const content = await site.getDirectoryHandle('wp-content')
+      const file = await content.getFileHandle('state-marker.txt')
+      return (await file.getFile()).text()
+    }, { id, operation })
+  } finally {
+    await iframe.evaluate(frame => frame.remove())
+  }
+}
+
+async function edits(page, option) {
+  return page.evaluate(async option => {
+    const result = await window.stateCheck.clientRef.current.run({
+      code: `<?php
+require '/wordpress/wp-load.php';
+if ('${option}') update_option('${option}', 'saved');
+echo 'STATE:' . json_encode([get_option('state_one'), get_option('state_two')]);`,
+    })
+    return JSON.parse(result.text.split('STATE:').at(-1))
+  }, option)
+}
+
+async function sharedSite(page) {
+  await launch(page)
+  const other = await tab(page.context())
+  let blocked = ''
+  try {
+    await launch(other)
+  } catch (error) {
+    if (!/another tab|other tab|already open/i.test(error.message)) throw error
+    blocked = error.message
+  }
+  assert.equal((await edits(page, 'state_one'))[0], 'saved')
+  if (!blocked) assert.equal((await edits(other, 'state_two'))[1], 'saved')
+  const context = page.context()
+  await page.close()
+  await other.close()
+  const reopened = await tab(context)
+  await launch(reopened)
+  const saved = await edits(reopened, '')
+  const evidence = (blocked || 'Both tabs accepted edits') + '. Reopened WordPress options: ' + JSON.stringify(saved)
+  assert.ok(blocked, evidence)
+  assert.deepEqual(saved, ['saved', false], evidence)
+  return evidence
+}
+
+async function missingFiles(page) {
+  await launch(page)
+  await closeSite(page)
+  const id = persistedSiteId(recipe)
+  assert.deepEqual(await stored(page, sites), [id])
+  await directory(page, id, 'remove')
+  await page.reload()
+  await historyTab(page)
+  await page.getByRole('button', { name: /^Site A.*WP/ }).click()
+  assert.deepEqual(await stored(page, sites), [id])
+  await launch(page)
+  assert.equal((await edits(page, 'state_one'))[0], 'saved')
+  await closeSite(page)
+  await launch(page)
+  assert.equal((await edits(page, ''))[0], 'saved')
+  return 'The history recipe started WordPress and kept a new edit after reopening.'
+}
+
+const checks = { switchZips, distinctSites, earlierSite, replaceRecipe, vaultReset, closeUpload, closeExport, sharedSite, missingFiles }
+
+async function run(browser, name) {
+  const context = await browser.newContext()
+  context.setDefaultTimeout(30000)
+  let timer
+  try {
+    await context.route('**/*', route => {
+      const origin = new URL(route.request().url()).origin
+      return [launcher, host].includes(origin) ? route.continue() : route.abort()
+    })
+    const page = await tab(context)
+    const result = await Promise.race([
+      checks[name](page),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Check exceeded 10 minutes')), 600000)
+      }),
+    ])
+    console.log('PASS', name, result)
+  } catch (error) {
+    process.exitCode = 1
+    console.error('FAIL', name, error.message)
+    for (const page of context.pages()) {
+      if (page.isClosed()) continue
+      const messages = await page.locator('[role=alert], [aria-live=polite]').allTextContents()
+      console.error(messages.filter(Boolean).join(' ').slice(0, 500))
+    }
+  } finally {
+    clearTimeout(timer)
+    await context.close()
+  }
+}
+
+async function main(args) {
+  if (args[0] === '--list') return console.log(Object.keys(checks).join('\n'))
+  const names = args.length ? args : Object.keys(checks)
+  if (args[0] !== '--prepare') {
+    for (const name of names) assert.ok(Object.hasOwn(checks, name), 'Unknown check: ' + name)
+  }
+  await prepare()
+  if (args[0] === '--prepare') return
+  const runtime = createServer((request, response) => {
+    serveRuntime(request, response).catch(error => {
+      if (response.destroyed) return
+      console.error('Runtime asset:', error.message)
+      if (response.headersSent) response.destroy()
+      else response.writeHead(502).end()
+    })
+  })
+  let server, browser
+  try {
+    runtime.listen(8787, '127.0.0.1')
+    await once(runtime, 'listening')
+    server = await preview({ build: { outDir: output }, preview: { host: '127.0.0.1', port: 4173, strictPort: true } })
+    browser = await chromium.launch()
+    for (const name of names) await run(browser, name)
+  } finally {
+    await browser?.close()
+    await server?.close()
+    runtime.close()
+    runtime.closeAllConnections()
+  }
+}
+
+await main(process.argv.slice(2))
