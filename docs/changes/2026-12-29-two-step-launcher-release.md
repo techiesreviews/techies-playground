@@ -25,7 +25,7 @@ Every page that is served during a release finds its script and style file on ev
 
 ## Implementation or prototype
 
-`deploy-site.yml` and `scripts/launcher-release.mjs`. The live launcher is rebuilt from its own commit and must match the live files. Nothing changes before that match, also not the Playground host. Step one deploys the live page with the named files of both versions. After five clean minutes step two deploys the new page. A failed check after step two puts the old page back. A failure before it leaves the old page. The checks refuse redirects and unexpected file types. While the site has no `/release.json`, a manual run can name the live commit (`live_commit`); it goes through the same checks. A changed `worker.js` or `wrangler.jsonc` stops the release before any deploy. The site gets one extra file, `/release.json`, with the commit.
+`deploy-site.yml` and `scripts/launcher-release.mjs`. The live launcher is rebuilt from its own commit and must match the live files. Nothing changes before that match, also not the Playground host. Step one deploys the live page with the named files of both versions. After five clean minutes step two deploys the new page. A failed check after step two puts the old page back. A failure before it leaves the old page. The checks refuse redirects and unexpected file types. While the site has no `/release.json` and answers with its own page there, a manual run can name the live commit (`live_commit`); it goes through the same checks. A changed `worker.js` or `wrangler.jsonc` stops the release before any deploy. The site gets one extra file, `/release.json`, with the commit.
 
 ## Tests and evidence
 
@@ -53,5 +53,5 @@ Pending until the first preview run. Kept if both steps and all checks are clean
 - Checks from one place cannot prove that every Cloudflare server has switched.
 - The host has the same short mix when its WordPress Playground version changes. This change only covers the launcher.
 - Going back by hand uses the Worker versions noted before the release.
-- A changed Worker or changed settings need a deploy by hand first. If that happens often, it deserves its own safe route.
+- A changed Worker or changed settings cannot be released this way yet. That needs its own plan, or a safe route of its own.
 - The new page also serves unnamed public files that this release removed, until the next release.
