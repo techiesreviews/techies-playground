@@ -1413,10 +1413,11 @@ for (const outcome of ['success', 'failure']) {
   })
 }
 
-function savingSite(client) {
+function savingSite(client, overrides = {}) {
   const dialogs = []
   let released = false, shown = true
-  const site = { client, ready: true, scope: 'test', release() { released = true } }
+  const site = { client, ready: true, scope: 'test', release() { released = true },
+    async transfer() { this.release(); return 'busy' }, ...overrides }
   const scope = {
     clientRef: { current: client }, siteRef: { current: site }, launchIdRef: { current: 1 },
     launchAbortRef: { current: new AbortController() }, stopPreviewSessionRef: {}, unlockResolveRef: {}, iframeRef: {},
@@ -1428,7 +1429,7 @@ function savingSite(client) {
   for (const setter of close.match(/\bset[A-Z]\w+/g)) scope[setter] ??= () => {}
   scope.siteNotice = handler('siteNotice', scope)
   scope.closePlayground = handler('closePlayground', scope)
-  return { close: scope.closePlayground, dialogs, released: () => released, shown: () => shown }
+  return { close: scope.closePlayground, dialogs, scope, released: () => released, shown: () => shown }
 }
 
 test('a save that never answers offers a way to close the site', async t => {
@@ -1473,4 +1474,24 @@ test('a failed save keeps the site open until the person closes it without savin
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(saves, 1)
   assert.ok(site.released() && !site.shown())
+})
+
+
+test('cancel during a save reconnects the original site before it can be edited again', async () => {
+  const events = []
+  const client = {
+    save: async () => events.push('saved'),
+    mountOpfs: async descriptor => events.push(descriptor.device.path),
+  }
+  const site = savingSite(client, {
+    mountDescriptor: { device: { path: 'sites/one' } },
+    transfer: async () => ({ release: () => events.push('released') }),
+  })
+  await site.close(true)
+  assert.deepEqual(events, ['saved', 'sites/one'])
+  assert.equal(site.scope.clientRef.current, client)
+  assert.equal(site.dialogs.at(-1), null)
+  assert.ok(site.shown() && !site.released())
+  assert.equal(await site.close(), true)
+  assert.deepEqual(events, ['saved', 'sites/one', 'saved', 'released'])
 })

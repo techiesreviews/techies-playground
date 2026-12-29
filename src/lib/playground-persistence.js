@@ -173,7 +173,16 @@ export function requestSiteLock(name, { locks, signal, handOver, onSaving, takeO
           channel.postMessage({ type: 'failed', requestId: data.requestId })
         }
       }
-      await new Promise(release => resolve({ release() { release(); return finished } }))
+      await new Promise(unlock => {
+        function release() { unlock(); return finished }
+        async function transfer() {
+          await release()
+          // The browser gives an existing waiter priority. If it disappeared,
+          // take the lock back before reconnecting the original WordPress client.
+          return requestSiteLock(name, { locks, signal: new AbortController().signal, handOver })
+        }
+        resolve({ release, transfer })
+      })
     }).catch(error => {
       if (['timeout', 'failed'].includes(wait.signal.reason)) resolve(wait.signal.reason)
       else reject(error)

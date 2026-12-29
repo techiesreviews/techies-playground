@@ -398,6 +398,24 @@ async function shots(page, name) {
   await page.setViewportSize({ width: 1280, height: 800 })
 }
 
+// Pause only the last write. Releasing it runs the real unmount.
+async function holdSave(page) {
+  await page.evaluate(() => {
+    const ref = window.stateCheck.clientRef
+    const client = ref.current
+    window.finishSave = null
+    let hold = true
+    ref.current = new Proxy(client, { get(target, key) {
+      if (key !== 'unmountOpfs' || !hold) return target[key]
+      return async path => {
+        hold = false
+        await new Promise(resolve => { window.finishSave = resolve })
+        return target.unmountOpfs(path)
+      }
+    } })
+  })
+}
+
 async function sharedSite(page) {
   const context = page.context()
   const conflict = 'This saved site is open in another tab.'
@@ -457,18 +475,31 @@ async function sharedSite(page) {
   await button(page, 'Keep open').click()
 
   assert.equal((await edits(page, 'state_one'))[0], 'saved')
-  await launch(other, button(other, 'Try again'))
+  await holdSave(page)
+  await button(other, 'Try again').click()
+  await page.waitForFunction(() => window.finishSave !== null)
+  await other.getByText('The other tab is saving your changes…', { exact: true }).waitFor()
+  await shots(other, 'waiting-for-save')
+  await shots(page, 'saving')
+  await button(other, 'Cancel').click()
+  await button(other, 'Close Playground').waitFor({ state: 'hidden' })
+  await page.evaluate(() => window.finishSave())
+  await page.locator('dialog[open]').waitFor({ state: 'hidden' })
+  assert.ok(await snapshot(page).isEnabled())
+  assert.deepEqual(await edits(page, 'state_two'), ['saved', 'saved'])
+  await refused(other)
+  await launch(other, button(other, here))
   await page.getByText(opened, { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => window.stateCheck.clientRef.current), null)
   await shots(page, 'handed-over')
-  assert.deepEqual(await edits(other, ''), ['saved', false])
+  assert.deepEqual(await edits(other, ''), ['saved', 'saved'])
 
   const reopened = await tab(context)
   await refused(reopened)
   await page.close()
   await other.close({ runBeforeUnload: false })
   await launch(reopened, button(reopened, here))
-  assert.deepEqual(await edits(reopened, ''), ['saved', false])
+  assert.deepEqual(await edits(reopened, ''), ['saved', 'saved'])
   return 'The second tab stayed closed on Cancel, timeout and save failure. Retry and an abrupt tab close both preserved the first edit.'
 }
 
