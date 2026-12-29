@@ -286,13 +286,22 @@ For Add and Replace, simulate unavailable storage on write and subsequent reads.
 
 ### Saved sites and recipes in Chromium
 
-Run `node scripts/state-browser-check.mjs --list` for check names. Use `--prepare` to validate the plugin fixture and build the local test launcher without starting a browser. With the shared browser slot, run `node scripts/state-browser-check.mjs` for all five checks or append one name. Each check starts with empty browser storage. Checks run one at a time and print what passed or failed.
+Run `node scripts/state-browser-check.mjs --list` for check names. Use `--prepare` to validate the plugin fixture and build the local test launcher without starting a browser. With the shared browser slot, run `node scripts/state-browser-check.mjs` for all nine checks or append one name. Each check starts with empty browser storage. Checks run one at a time and print what passed or failed.
 
-The five checks cover switching sites during an upload, distinct saved sites, opening or keeping an earlier site, saving and importing recipes, and a reset blocked by another tab. The recipe check also saves 東京 and 大阪 and checks both after reload. `scripts/state-browser-check.test.mjs` checks that the runtime cache retries failed downloads.
+The first five checks cover switching sites during an upload, distinct saved sites, opening or keeping an earlier site, saving and importing recipes, and a reset blocked by another tab. The recipe check also saves 東京 and 大阪 and checks both after reload.
+
+The other four checks cover interruptions and recovery.
+
+- `closeUpload` closes during installation, checks the ZIP notice on setup and installs another ZIP on the next site.
+- `closeExport` closes during export and checks that only the next site downloads a snapshot.
+- `sharedSite` tries a silent tab, a failed save, Cancel during a save, closing either tab and a slow handover. It presses Escape twice during a stalled save and tries **Close without saving**.
+- `missingFiles` checks the initial focus, both choices, the history row and a later edit. It also checks that startup and save errors leave the stored files in place.
+
+`scripts/state-browser-check.test.mjs` checks that the runtime cache retries failed downloads.
 
 The script uses local ports 4173 and 8787. It reads runtime assets from the preview host and serves them locally. It keeps WordPress files, test licenses and recipes in disposable browser contexts. Only the test build in `.scratch/state-launcher` exposes the client and vault to the checks. See the [preparation record](changes/2026-12-29-state-browser-checks.md).
 
-The [handover record](changes/2026-12-29-saved-site-handover.md) covers the released launcher and the current build on one origin. The `sharedSite` check also saves desktop and 390 px screenshots under `.scratch/shots`.
+The [handover record](changes/2026-12-29-saved-site-handover.md) covers the released launcher and the current build on one origin. The `sharedSite` and `missingFiles` checks also save 1280 and 390 px screenshots under `.scratch/shots`.
 
 ### Chromium results on 29 December 2026
 
@@ -308,6 +317,6 @@ All nine checks passed together on the local launcher and a separate local Playg
 | `closeUpload` | The interrupted ZIP stayed in the library. Site B installed a new ZIP on the same page. |
 | `closeExport` | Only Site B downloaded a snapshot. Its ZIP signature and filename matched. |
 | `sharedSite` | Cancel, silence and a failed save kept the first site open. Retry restored the last edit. An abrupt tab close freed the lock. |
-| `missingFiles` | **Not now** kept history untouched. **Start a new site** restored the same ID and history row. A plugin failure offered no replacement. |
+| `missingFiles` | Declining kept history untouched. Accepting restored the same ID and history row. A plugin failure offered no replacement. |
 
 The browser check simulates silence by dropping the request and a storage failure by rejecting the final save call. It closes the holding tab without running unload handlers. It does not simulate a full disk or a machine crash. For the mixed-version check and limits, see the [change record](changes/2026-12-29-saved-site-handover.md).
