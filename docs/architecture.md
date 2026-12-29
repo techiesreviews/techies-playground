@@ -159,7 +159,7 @@ For a new browser-saved site, the Blueprint performs WordPress installation and 
 
 For a known site, `startPlaygroundWeb` receives the mount with `opfs-to-memfs`, `shouldInstallWordPress: false`, and a Blueprint with one-time Multisite/WXR setup omitted. Normal safe configuration steps and package installation can still run.
 
-The remembered-site list is only an index. Actual WordPress files live in OPFS. If OPFS data disappears while the marker remains, launch may fail; history labels detect only whether the marker exists, not filesystem integrity.
+History labels use the remembered-site list. On launch the host checks the actual folder without creating it. Only a missing or empty folder prompts the user to start again. Yes runs the recipe from scratch and checks the folder again before copying files. No leaves storage alone. An unreadable folder stops the launch. A nonempty folder always follows the normal resume path, even if WordPress later fails.
 
 ## External integrations
 

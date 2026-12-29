@@ -19,3 +19,9 @@ The first tab waits for a final PHP request and for Playground's `unmountOpfs` t
 - Chromium ran `sharedSite` with WordPress 7.2, PHP 8.3, browser storage and networking off. Cancel left the first site running. A silent channel timed out after ten seconds. An injected error on the final save kept the first site open. Retry restored its last edit in the second tab. Closing that tab without a goodbye freed the lock and the next launch read the same edit.
 - The released launcher at `1a73fac` ran under `/released/` beside the test launcher at `/` on the same origin. After writing its preview plugin to storage it held no Web Lock. Before this change both tabs accepted different edits. With the change, the new tab waited for the user to close the older tab before it could launch.
 - The released tab can prove it is open by answering a ping. A frozen tab or one that has yet to write the preview plugin can go undetected. The changelog asks users to close older tabs before upgrading.
+
+## Starting again from history
+
+The index can outlive the files. A database error alone cannot tell the launcher what remains. The read-only host check now looks for a missing or empty directory before mounting. It checks again before copying a new site. The launcher never deletes a folder.
+
+The folder and history tests failed first. All 99 affected tests then passed. In Chromium, `missingFiles` declined the prompt and found the original history and no recreated directory. Accepting kept the same site ID and history row. A new edit survived closing and reopening. With a deliberately failing plugin, the existing site kept its marker and the launcher offered no replacement.

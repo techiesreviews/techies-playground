@@ -102,9 +102,18 @@ export async function inspectSavedSite(root, id) {
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,95}$/.test(id)) throw new Error('Invalid site ID')
   let folder = root
   try {
-    for (const part of ['private-playground-launcher', 'sites', id, 'wp-content', 'mu-plugins']) {
+    for (const part of ['private-playground-launcher', 'sites', id]) {
       folder = await folder.getDirectoryHandle(part)
     }
+  } catch (error) {
+    if (error.name === 'NotFoundError') return { missing: true }
+    throw error
+  }
+  if ((await folder.keys().next()).done) return { missing: true }
+
+  // Even a single file rules out a fresh start. The preview plugin is optional.
+  try {
+    folder = await (await folder.getDirectoryHandle('wp-content')).getDirectoryHandle('mu-plugins')
     const handle = await folder.getFileHandle('techies-preview.php')
     const file = await handle.getFile()
     const text = await file.slice(0, 16384).text()

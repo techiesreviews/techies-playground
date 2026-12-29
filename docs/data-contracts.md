@@ -130,7 +130,7 @@ Example: `Acme-Pro_v2.4.0-beta.7.zip` becomes `acme-pro`. This is why Replace ZI
 
 Missing saved-list keys are empty lists. Invalid JSON (including a present empty string) or a non-array root is an unreadable list, not an empty one. The parsers throw a contextual read error; UI reads return records plus an error notice and leave raw storage intact. Both lists refuse mutations while their current stored value is unreadable. There is no automatic reset or repair. Individually invalid or unsafe records inside a readable array are still dropped while valid siblings remain usable.
 
-History is read without a mount-time write. Only a successful launch append or an explicit row removal reads the latest stored list, validates it and writes history. A history read/write failure shows a non-blocking notice and does not fail an otherwise successful launch. The cap of 30 and browser-site deduplication remain unchanged. History read/modify/write is synchronous within a tab; unlike saved recipes, it does not add Web Locks across tabs.
+History is read without a mount-time write. Only a successful launch append or an explicit row removal reads the latest stored list, validates it and writes history. A history read/write failure shows a non-blocking notice and does not fail an otherwise successful launch. A confirmed rebuild reuses the saved site’s existing history row ID. The cap of 30 and browser-site deduplication remain unchanged. History read/modify/write is synchronous within a tab; unlike saved recipes, it does not add Web Locks across tabs.
 
 Readable legacy history rows without an ID get deterministic position-based fallback IDs in memory, avoiding all IDs already present in the array. Repeated reads of unchanged storage give the same identity so the first removal works. The next explicit write serializes these safe IDs; loading alone writes nothing. Newly appended launches still use random UUIDs.
 
@@ -197,7 +197,7 @@ When the launcher's `listLicenseMetadata()` read fails, encrypted IndexedDB reco
 - The site folder uses the normalized name and versions. A short code distinguishes other owners within the 96-character limit. The launcher checks ownership even when the code matches.
 - Mountpoint inside Playground: `/wordpress`.
 - The Web Lock and handover channel use the host's saved-site list key followed by `:` and the site ID. They carry no WordPress data. The separate lock on the list ends after each update.
-- The host's read-only check accepts one site ID from its parent launcher and can return the preview session name (`launcher-` and 12 hex digits). Files stay in the host's browser storage.
+- The host's read-only check accepts one site ID from its parent launcher and reports a missing or empty folder or the preview session name (`launcher-` and 12 hex digits). Files stay in the host's browser storage.
 
 OPFS contains the WordPress filesystem and SQLite-backed site state. It is distinct from recipe/history metadata. Clearing origin data can remove localStorage, IndexedDB, and OPFS.
 
