@@ -129,7 +129,7 @@ export function requestPersistentStorage(storage) {
 
 // Only a handover queues. A normal launch never waits for a lock.
 // The channel carries requests, never permission to mount. Only Web Locks grant that.
-export function requestSiteLock(name, { locks, signal, handOver, onSaving, takeOver = false, reclaim = false, timeoutMs = 10_000 }) {
+export function requestSiteLock(name, { locks, signal, handOver, canHandOver = () => true, onSaving, takeOver = false, reclaim = false, timeoutMs = 10_000 }) {
   if (!locks) return { release() {} }
   const channel = new BroadcastChannel(name)
   const wait = new AbortController()
@@ -148,7 +148,7 @@ export function requestSiteLock(name, { locks, signal, handOver, onSaving, takeO
       timer = setTimeout(() => wait.abort('timeout'), timeoutMs)
       channel.onmessage = ({ data }) => {
         if (data?.requestId !== requestId || wait.signal.aborted) return
-        if (data.type === 'failed') wait.abort('failed')
+        if (data.type === 'failed' || data.type === 'not-ready') wait.abort(data.type)
         if (data.type === 'ready') {
           clearTimeout(timer)
           onSaving?.()
@@ -170,8 +170,9 @@ export function requestSiteLock(name, { locks, signal, handOver, onSaving, takeO
       // Confirm the requester is still listening before closing a tab that was frozen.
       channel.onmessage = async ({ data }) => {
         if (!handOver || (data?.type === 'ask' && data.expires <= Date.now())) return
-        if (data?.type === 'ask') channel.postMessage({ type: 'ready', requestId: data.requestId })
-        if (data?.type !== 'confirm') return
+        if (data?.type !== 'ask' && data?.type !== 'confirm') return
+        if (!canHandOver()) return channel.postMessage({ type: 'not-ready', requestId: data.requestId })
+        if (data.type === 'ask') return channel.postMessage({ type: 'ready', requestId: data.requestId })
         try {
           await handOver()
         } catch {
@@ -184,14 +185,14 @@ export function requestSiteLock(name, { locks, signal, handOver, onSaving, takeO
         function transfer() {
           // A closing tab can briefly hold the lock. Queue behind it until a
           // live requester confirms the grant or the browser returns the lock.
-          const next = requestSiteLock(name, { locks, signal: new AbortController().signal, handOver, reclaim: true })
+          const next = requestSiteLock(name, { locks, signal: new AbortController().signal, handOver, canHandOver, reclaim: true })
           release()
           return next
         }
         resolve({ release, transfer })
       })
     }).catch(error => {
-      if (['timeout', 'failed', 'busy'].includes(wait.signal.reason)) resolve(wait.signal.reason)
+      if (['timeout', 'failed', 'not-ready', 'busy'].includes(wait.signal.reason)) resolve(wait.signal.reason)
       else reject(error)
     }).finally(() => {
       stopWaiting()

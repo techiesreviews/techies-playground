@@ -1448,6 +1448,18 @@ test('a save that never answers offers a way to close the site', async t => {
   assert.ok(site.released() && !site.shown())
 })
 
+test('closing without saving during a move keeps the lock until the other tab hears of it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const site = savingSite({ save: () => new Promise(() => {}) })
+  const closing = site.close(true)
+  await Promise.resolve()
+  t.mock.timers.tick(15_000)
+  site.dialogs.at(-1).onAction()
+  assert.equal(await closing, false)
+  assert.equal(site.shown(), false)
+  assert.equal(site.released(), false, 'the lock goes only after the other tab knows')
+})
+
 test('a slow save that finishes closes the site without a choice', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const saved = Promise.withResolvers()
