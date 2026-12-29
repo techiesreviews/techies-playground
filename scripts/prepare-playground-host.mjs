@@ -148,7 +148,7 @@ export function withLauncherGuard(html, launcherOrigins = []) {
   const origins = JSON.stringify(launcherOrigins.map(launcherOrigin))
   const script = `<script>if (!(${isLauncherFrame})(window)) { window.stop(); document.documentElement.replaceChildren() }
 else if (window.location?.hash === '#saved-site') { (${answerSiteCheck})(${origins}, ${inspectSavedSite}) }
-;(${removeCachedWebsitePages})(self.caches, ${kept}).catch(() => {})</script>`
+;(${removeCachedWebsitePages})(self.caches, ${kept}).catch(() => { /* A failed cache cleanup must never stop Playground. */ })</script>`
   const at = head.index + head[0].length
   return `${html.slice(0, at)}${script}${html.slice(at)}`
 }
