@@ -2352,13 +2352,14 @@ export default function App() {
   async function openSavedSite(siteId, signal) {
     const site = {}
     async function handOver() {
-      if (site !== siteRef.current || !site.ready || site.closing) return
+      if (site !== siteRef.current || !site.ready || site.closing) throw new Error('Site is not ready to move')
       if (!await closePlayground(true)) throw new Error('Save failed')
     }
     let takeOver = false
     while (!signal.aborted) {
       const result = await requestSiteLock(`${PERSISTED_SITES_KEY}:${siteId}`, {
         locks: navigator.locks, signal, handOver, takeOver,
+        onSaving: () => setSiteDialog({ message: 'The other tab is saving your changes…', onCancel: closePlayground }),
       })
       if (typeof result !== 'string') {
         if (signal.aborted) { result.release(); return }

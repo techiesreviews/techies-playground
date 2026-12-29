@@ -90,3 +90,25 @@ test('a launch without Web Locks needs no permission', async () => {
   const lock = await open(undefined)
   await lock.release()
 })
+
+test('a reply ends the deadline even when saving takes longer than the wait for a reply', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const locks = browserLocks()
+  const started = Promise.withResolvers()
+  const saved = Promise.withResolvers()
+  const first = await open(locks, { handOver: async () => {
+    started.resolve()
+    await saved.promise
+    await first.release()
+  } })
+  t.after(() => first.release())
+  let saving = false
+  const second = open(locks, { takeOver: true, timeoutMs: 1000, onSaving: () => { saving = true } })
+  await started.promise
+  t.mock.timers.tick(16_000)
+  saved.resolve()
+  const holder = await second
+  assert.notEqual(holder, 'timeout')
+  t.after(() => holder.release())
+  assert.ok(saving && locks.held)
+})
