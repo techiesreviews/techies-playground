@@ -1565,3 +1565,20 @@ test('closing before startup finishes never offers to keep a half-started site o
   await dialog.onAction()
   assert.ok(site.released() && !site.shown())
 })
+
+test('OK and Escape both return focus to Launch after a handover', () => {
+  for (const action of ['onAction', 'onEscape']) {
+    let dialog, nextFrame, focused = false
+    const notice = handler('siteNotice', {
+      setSiteDialog: value => { dialog = value },
+      window: { requestAnimationFrame: callback => { nextFrame = callback } },
+      launchButtonRef: { current: { focus() { focused = true } } },
+    })
+    notice('Saved')
+    dialog[action]()
+    assert.equal(dialog, null)
+    assert.equal(focused, false)
+    nextFrame()
+    assert.ok(focused)
+  }
+})

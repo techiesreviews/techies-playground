@@ -498,6 +498,8 @@ async function sharedSite(page) {
   await page.getByText(opened, { exact: true }).waitFor()
   assert.equal(await page.evaluate(() => window.stateCheck.clientRef.current), null)
   await shots(page, 'handed-over')
+  await page.keyboard.press('Escape')
+  await page.locator('form button[type=submit]:focus').waitFor()
   assert.deepEqual(await edits(other, ''), ['saved', 'saved'])
 
   const reopened = await tab(context)
