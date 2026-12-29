@@ -228,6 +228,19 @@ test('the live command: the file on the site first, else the commit given to the
   assert.deepEqual([other.code, other.stdout], [1, ''])
   assert.match(other.stderr, /not an earlier commit/)
 
+  // Only the launcher's own page means that the file is not there yet.
+  const others = [['text/plain', '<!doctype html>'], ['application/octet-stream', '<!doctype html>'], [undefined, '<!doctype html>'], ['text/html', '<h1>Try again later</h1>'], ['application/problem+json', JSON.stringify({ commit: live })]]
+  const strange = await serve(t, (address) => {
+    const [type, body] = address === '/release.json' ? others[0] : ['text/html', '<!doctype html>']
+    return { headers: type && { 'content-type': type }, body }
+  })
+  while (others.length) {
+    const { code, stdout, stderr } = await cli('live', '--url', strange, `--fallback=${live}`)
+    assert.deepEqual([code, stdout], [1, ''], others[0].join(' '))
+    assert.match(stderr, /release\.json came as .*neither JSON nor the launcher's page/)
+    others.shift()
+  }
+
   // A file on the site always wins, and a broken one stops the run whatever was given.
   answer = file(JSON.stringify({ commit: live }))
   assert.equal((await cli('live', '--url', url, `--fallback=${guess}`)).stdout, `commit=${live}\n`)

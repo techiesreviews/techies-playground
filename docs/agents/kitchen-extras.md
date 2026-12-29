@@ -55,11 +55,11 @@ file wins.
   files. When the site has a `/release.json`, that file decides and `live_commit` is not used.
 - **A changed Worker:** both steps run with this release's `worker.js` and `wrangler.jsonc`. When
   one of them differs from the live commit's, the run stops before any deploy, on the preview too.
-  Then release that change alone first, by hand, only when Lex asks for it: take a commit that has
-  the live launcher's files and only the changed Worker or settings, build it, check that the build
-  equals the live files (`scripts/launcher-release.mjs check`), try the live page with it on the
-  preview, note the version to go back to, and deploy. Then start the workflow by hand with that
-  commit as `live_commit`.
+  There is no way around it: `live_commit` does not help, because `/release.json` decides. Such a
+  change needs its own plan, with Lex's yes, before anyone deploys it. The plan says how the live
+  page keeps working with the changed Worker or settings, how the site gets a `/release.json` with
+  the right commit, how the named files of both versions stay there, how it is tried on the
+  preview, and which version is the way back.
 - `.github/workflows/deploy-preview.yml` does the same for every push to `dev`:
   <https://preview-wp.techies.tools> and <https://preview-play.techies.tools>. No workflow is
   triggered by pull requests, so `kit pr` has no checks to wait for: a change's first CI result is
