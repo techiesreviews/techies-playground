@@ -266,8 +266,10 @@ async function replaceRecipe(page) {
   await button(page, 'Save recipe').click()
   await button(page, 'Start Site A').waitFor()
   const original = await stored(page, SAVED_RECIPES_KEY)
-  await page.reload()
+  // A draft that differs from the saved recipe when the page opens counts as another recipe, so saving it asks first.
   await page.locator('#php-version').selectOption('8.4')
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).php === '8.4', draft)
+  await page.reload()
   const save = () => button(page, 'Save recipe').click()
   const upload = () => page.locator('input[name=recipe]').setInputFiles({
     name: 'site.recipe.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...recipe, php: '8.5' })),
