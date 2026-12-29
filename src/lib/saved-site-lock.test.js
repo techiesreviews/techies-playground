@@ -5,21 +5,25 @@ import * as persistence from './playground-persistence.js'
 // Only the current callback can free the lock, by settling its promise.
 function browserLocks() {
   let held = false
-  let next
+  const pending = []
   return {
     async request(name, options, use) {
       assert.equal(name, 'sites:one')
       assert.equal(options.steal, undefined)
       if (held && options.ifAvailable) return use(null)
       if (held) await new Promise((resolve, reject) => {
-        next = resolve
-        options.signal.addEventListener('abort', () => { next = null; reject(options.signal.reason) }, { once: true })
+        pending.push(resolve)
+        options.signal.addEventListener('abort', () => {
+          const index = pending.indexOf(resolve)
+          if (index >= 0) pending.splice(index, 1)
+          reject(options.signal.reason)
+        }, { once: true })
       })
       held = true
-      try { await use({ name }) } finally { held = false; next?.(); next = null }
+      try { await use({ name }) } finally { held = false; pending.shift()?.() }
     },
     get held() { return held },
-    get waiting() { return Boolean(next) },
+    get waiting() { return pending.length > 0 },
   }
 }
 
@@ -132,4 +136,32 @@ test('the first tab can reclaim the lock if the requester cancels during the sav
   t.after(() => reclaimed.release())
   assert.ok(locks.held && !locks.waiting)
   assert.equal(await open(locks), 'busy')
+})
+
+test('a closing tab that briefly holds the lock never confirms a transfer', async t => {
+  const locks = browserLocks()
+  const first = await open(locks)
+  t.after(() => first.release())
+  // The browser may grant a queued lock while tearing down its tab.
+  const closing = locks.request('sites:one', { signal: new AbortController().signal }, async () => {
+    await new Promise(resolve => setImmediate(resolve))
+  })
+  const reclaimed = await first.transfer()
+  await closing
+  assert.notEqual(reclaimed, 'busy')
+  t.after(() => reclaimed.release())
+  assert.ok(locks.held && !locks.waiting)
+})
+
+test('a successful transfer withdraws the first tab from the queue', async t => {
+  const locks = browserLocks()
+  const result = Promise.withResolvers()
+  const first = await open(locks, { handOver: async () => result.resolve(first.transfer()) })
+  t.after(() => first.release())
+  const owner = await open(locks, { takeOver: true })
+  t.after(() => owner.release())
+  assert.equal(await result.promise, 'busy')
+  assert.ok(locks.held && !locks.waiting)
+  await owner.release()
+  assert.equal(locks.held, false)
 })
