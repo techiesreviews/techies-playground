@@ -377,7 +377,9 @@ for (const outcome of ['success', 'error']) {
       assert.deepEqual(results, [outcome])
       assert.deepEqual(states, [outcome])
       unsubscribe()
+      assert.equal(vault.getResetError(), outcome === 'error' ? 'Storage unavailable' : '')
       vault.clearResetResult()
+      assert.equal(vault.getResetError(), '')
       assert.equal(vault.getResetState(), 'idle')
     } finally {
       globalThis.indexedDB = original
