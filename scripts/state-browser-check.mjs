@@ -558,7 +558,10 @@ async function sharedSite(page) {
   await button(reopened, 'Close Playground').waitFor({ state: 'hidden' })
   await late.getByText('The other tab could not save this site.', { exact: true }).waitFor()
   assert.equal(await snapshot(late).isVisible(), false)
-  return 'Cancel during a save restored editing. Both edits survived transfer and abrupt closure. Two Escape presses kept Close without saving available.'
+  await launch(late, button(late, 'Try again'))
+  assert.ok(await snapshot(late).isVisible())
+  assert.deepEqual(await edits(late, ''), ['saved', 'saved'])
+  return 'Cancel during a save restored editing. Both edits survived transfer and abrupt closure. After Close without saving, Try again reopened the saved edits.'
 }
 
 async function missingFiles(page) {

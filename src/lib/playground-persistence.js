@@ -142,6 +142,22 @@ export function requestSiteLock(name, { locks, signal, handOver, canHandOver = (
     signal.removeEventListener('abort', cancel)
   }
 
+  function reportFailure(requestId) {
+    return new Promise(resolve => {
+      function finish() {
+        clearTimeout(deadline)
+        channel.removeEventListener('message', stopped)
+        resolve()
+      }
+      function stopped({ data }) {
+        if (data?.type === 'stopped' && data.requestId === requestId) finish()
+      }
+      const deadline = setTimeout(finish, timeoutMs) // The requester may have closed during the save.
+      channel.addEventListener('message', stopped)
+      channel.postMessage({ type: 'failed', requestId })
+    })
+  }
+
   return new Promise((resolve, reject) => {
     if (takeOver) {
       signal.addEventListener('abort', cancel, { once: true })
@@ -173,11 +189,20 @@ export function requestSiteLock(name, { locks, signal, handOver, canHandOver = (
         if (data?.type !== 'ask' && data?.type !== 'confirm') return
         if (!canHandOver()) return channel.postMessage({ type: 'not-ready', requestId: data.requestId })
         if (data.type === 'ask') return channel.postMessage({ type: 'ready', requestId: data.requestId })
+        // The requester can leave the queue while the save is still running.
+        // Remember its reply, but only the holder can finish the save and release.
+        let alreadyStopped = false
+        function stopped({ data: reply }) {
+          if (reply?.type === 'stopped' && reply.requestId === data.requestId) alreadyStopped = true
+        }
+        channel.addEventListener('message', stopped)
         try {
-          await handOver()
+          await handOver(() => alreadyStopped ? Promise.resolve() : reportFailure(data.requestId))
         } catch {
           // A failed save keeps the mount and lock alive for another attempt.
           channel.postMessage({ type: 'failed', requestId: data.requestId })
+        } finally {
+          channel.removeEventListener('message', stopped)
         }
       }
       await new Promise(unlock => {
@@ -192,6 +217,8 @@ export function requestSiteLock(name, { locks, signal, handOver, canHandOver = (
         resolve({ release, transfer })
       })
     }).catch(error => {
+      // Only a rejected Web Lock request confirms that this tab left the queue.
+      if (takeOver) channel.postMessage({ type: 'stopped', requestId })
       if (['timeout', 'failed', 'not-ready', 'busy'].includes(wait.signal.reason)) resolve(wait.signal.reason)
       else reject(error)
     }).finally(() => {
