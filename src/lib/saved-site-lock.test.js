@@ -191,11 +191,93 @@ test('a reclaimed site still says when it is not ready to move', async t => {
 })
 
 test('a tab closed without saving tells the waiting tab before it lets go', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const locks = browserLocks()
-  const first = await open(locks, { handOver: async () => {
-    setTimeout(first.release)
-    throw new Error('Closed without saving')
+  const failure = Promise.withResolvers()
+  const released = Promise.withResolvers()
+  const send = BroadcastChannel.prototype.postMessage
+  let stopped = false
+  t.mock.method(BroadcastChannel.prototype, 'postMessage', function (message) {
+    if (message.type === 'failed') {
+      failure.resolve(() => send.call(this, message))
+      return
+    }
+    if (message.type === 'stopped') {
+      stopped = true
+      assert.equal(locks.waiting, false)
+    }
+    send.call(this, message)
+  })
+  const first = await open(locks, { handOver: async reportFailure => {
+    await reportFailure()
+    await first.release()
+    released.resolve()
+  } })
+  t.after(() => first.release())
+  const second = open(locks, { takeOver: true })
+  const deliver = await failure.promise
+  t.mock.timers.tick(100) // The browser has not delivered the failure yet.
+  assert.ok(locks.held && locks.waiting)
+  deliver()
+  assert.equal(await second, 'failed')
+  assert.ok(stopped, 'the requester confirms that it left the lock queue')
+  await released.promise
+  const retry = await open(locks, { takeOver: true })
+  await retry.release()
+})
+
+test('a missing acknowledgement after discard cannot keep the site locked forever', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const locks = browserLocks()
+  const send = BroadcastChannel.prototype.postMessage
+  t.mock.method(BroadcastChannel.prototype, 'postMessage', function (message) {
+    if (message.type === 'stopped') message = { ...message, requestId: 'unrelated' }
+    send.call(this, message)
+  })
+  const first = await open(locks, { timeoutMs: 1000, handOver: async reportFailure => {
+    await reportFailure()
+    await first.release()
   } })
   t.after(() => first.release())
   assert.equal(await open(locks, { takeOver: true }), 'failed')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.ok(locks.held && !locks.waiting)
+  t.mock.timers.tick(1000)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(locks.held, false)
+})
+
+test('cancelling during a save lets the holder release promptly if the save then fails', { timeout: 2000 }, async t => {
+  const locks = browserLocks()
+  const started = Promise.withResolvers()
+  const saveFailed = Promise.withResolvers()
+  const released = Promise.withResolvers()
+  const stopped = Promise.withResolvers()
+  const send = BroadcastChannel.prototype.postMessage
+  t.mock.method(BroadcastChannel.prototype, 'postMessage', function (message) {
+    if (message.type === 'ready') {
+      this.addEventListener('message', ({ data }) => {
+        if (data.type === 'stopped' && data.requestId === message.requestId) stopped.resolve()
+      })
+    }
+    send.call(this, message)
+  })
+  const first = await open(locks, { timeoutMs: 10_000, handOver: async reportFailure => {
+    started.resolve()
+    await saveFailed.promise
+    await reportFailure()
+    await first.release()
+    released.resolve()
+  } })
+  t.after(() => first.release())
+  const abort = new AbortController()
+  const second = open(locks, { takeOver: true, signal: abort.signal })
+  await started.promise
+  abort.abort()
+  await assert.rejects(second, { name: 'AbortError' })
+  await stopped.promise
+  assert.ok(locks.held && !locks.waiting, 'the save still holds the site')
+  saveFailed.resolve()
+  await released.promise
+  assert.equal(locks.held, false)
 })
