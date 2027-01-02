@@ -150,6 +150,16 @@ const STORAGE_DEFAULT_MIGRATION_KEY = 'private-playground-launcher:browser-stora
 const CHANGELOG_SEEN_VERSION_KEY = 'private-playground-launcher:changelog-seen-version'
 const CHANGELOG_ENTRIES = [
   {
+    version: '0.16.5',
+    date: 'January 2, 2027',
+    title: 'WordPress Playground 3.1.73',
+    summary: 'Playground runs on its newest release.',
+    changes: [
+      'Playground is updated to 3.1.73.',
+      'The update was prepared automatically from the official Playground release.',
+    ],
+  },
+  {
     version: '0.16.4',
     date: 'December 29, 2026',
     title: 'Move a saved site between tabs',
