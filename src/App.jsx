@@ -2370,11 +2370,12 @@ export default function App() {
   async function openSavedSite(siteId, signal) {
     const site = {}
     const canHandOver = () => site === siteRef.current && site.ready && !site.closing
-    async function handOver() {
+    async function handOver(reportFailure) {
       if (await closePlayground(true)) return
-      // Closed without saving. Let the waiting tab hear of it before it can get the lock.
-      if (site !== siteRef.current) setTimeout(site.release)
-      throw new Error('Save failed')
+      site.requestStopped = reportFailure()
+      if (site === siteRef.current) return // Still open with a choice to keep or discard.
+      await site.requestStopped
+      site.release()
     }
     const problems = {
       busy: 'This saved site is open in another tab.',
@@ -2521,6 +2522,7 @@ export default function App() {
     else {
       window.requestAnimationFrame(() => launchButtonRef.current?.focus())
       if (handOver === true) return false
+      if (site?.requestStopped) await site.requestStopped
       site?.release()
     }
     return true

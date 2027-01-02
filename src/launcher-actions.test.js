@@ -1460,6 +1460,49 @@ test('closing without saving during a move keeps the lock until the other tab he
   assert.equal(site.released(), false, 'the lock goes only after the other tab knows')
 })
 
+async function openForHandover(site) {
+  let handOver
+  const scope = {
+    ...site.scope, PERSISTED_SITES_KEY: 'sites', navigator: {},
+    requestSiteLock: (name, options) => {
+      handOver = options.handOver
+      return site.scope.siteRef.current
+    },
+  }
+  await handler('openSavedSite', scope)('one', scope.launchAbortRef.current.signal)
+  return handOver
+}
+
+test('openSavedSite releases a discarded site only after the waiting tab stops', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const site = savingSite({ save: () => new Promise(() => {}) })
+  const handOver = await openForHandover(site)
+  const stopped = Promise.withResolvers()
+  const reported = Promise.withResolvers()
+  const moving = handOver(() => { reported.resolve(); return stopped.promise })
+  t.mock.timers.tick(15_000)
+  site.dialogs.at(-1).onAction()
+  await reported.promise
+  assert.ok(!site.shown() && !site.released())
+  stopped.resolve()
+  await moving
+  assert.ok(site.released())
+})
+
+test('Close without saving after a failed handover also waits for the requester to stop', async () => {
+  const site = savingSite({ save: async () => { throw new Error('Storage full') } })
+  const handOver = await openForHandover(site)
+  const stopped = Promise.withResolvers()
+  await handOver(() => stopped.promise)
+  const dialog = site.dialogs.at(-1)
+  assert.equal(dialog.cancelLabel, 'Close without saving')
+  const closing = dialog.onCancel()
+  assert.ok(!site.shown() && !site.released())
+  stopped.resolve()
+  await closing
+  assert.ok(site.released())
+})
+
 test('a slow save that finishes closes the site without a choice', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const saved = Promise.withResolvers()
